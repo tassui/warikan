@@ -24,6 +24,12 @@
             from { opacity: 0; transform: translateY(4px); }
             to { opacity: 1; transform: translateY(0); }
         }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-slow {
+            animation: spin 1s linear infinite;
+        }
         /* 数値入力のスピンボタン非表示 */
         input[type="number"]::-webkit-inner-spin-button,
         input[type="number"]::-webkit-outer-spin-button {
@@ -37,385 +43,438 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
 
-    <!-- メンバー共有画面プレビュー中バナー（管理者がプレビューした時のみ表示） -->
-    <div id="previewModeBanner" class="hidden bg-indigo-950 text-white text-xs px-4 py-2 sticky top-0 z-40">
-        <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-                <span class="px-1.5 py-0.5 rounded bg-indigo-500 text-[10px] font-bold shrink-0">共有画面プレビュー中</span>
-                <span id="previewUrlDisplay" class="text-[11px] text-indigo-200 truncate font-mono"></span>
+    <!-- 初期読み込みオーバーレイ（スプレッドシート連携時のみ使用） -->
+    <div id="initialLoader" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-50/95 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-lg px-6 py-5 flex flex-col items-center gap-3 max-w-xs w-full text-center">
+            <div class="w-10 h-10 rounded-full border-3 border-indigo-100 border-t-indigo-600 animate-spin-slow"></div>
+            <div>
+                <p class="font-bold text-sm text-slate-900">スプレッドシートから読み込み中...</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">最新の精算データを同期しています</p>
             </div>
-            <button type="button" id="exitPreviewBtn"
-                class="px-2.5 py-1 rounded-lg bg-white text-indigo-950 hover:bg-indigo-100 text-[11px] font-bold shrink-0 transition-colors">
-                管理者画面へ戻る
+        </div>
+    </div>
+
+    <!-- アクセス制限 / エラー画面（クラウド連携時に権限のないURLで開いた場合） -->
+    <div id="accessGateScreen" class="hidden min-h-screen flex-1 items-center justify-center p-4">
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm max-w-md w-full p-6 sm:p-7 text-center space-y-4 fade-in">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                <i id="accessGateIcon" data-lucide="lock" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1.5">
+                <h2 id="accessGateTitle" class="font-bold text-base text-slate-900">専用URLからアクセスしてください</h2>
+                <p id="accessGateMessage" class="text-xs text-slate-500 leading-relaxed"></p>
+            </div>
+            <div id="accessGateHintBox" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-left text-[11px] text-slate-600 space-y-1.5 leading-relaxed">
+                <p class="font-bold text-slate-800">アクセス方法</p>
+                <p>・<strong>メンバーの方</strong>：管理者から共有された <code class="font-mono text-indigo-600">?n=...</code> のURLを開いてください。</p>
+                <p>・<strong>管理者の方</strong>：スプレッドシートの <code class="font-mono text-amber-700">Config</code> シートにある管理者キー付きの <code class="font-mono text-amber-700">?admin=...</code> URLから開いてください。</p>
+            </div>
+            <button type="button" id="accessGateRetryBtn"
+                class="hidden w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors">
+                再読み込みする
             </button>
         </div>
     </div>
 
-    <!-- ヘッダー -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                    <i data-lucide="wallet" class="w-4 h-4"></i>
+    <!-- アプリ本体ラッパー -->
+    <div id="appShell" class="flex-1 flex flex-col">
+
+        <!-- メンバー共有画面プレビュー中バナー（管理者がプレビューした時のみ表示） -->
+        <div id="previewModeBanner" class="hidden bg-indigo-950 text-white text-xs px-4 py-2 sticky top-0 z-40">
+            <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-500 text-[10px] font-bold shrink-0">共有画面プレビュー中</span>
+                    <span id="previewUrlDisplay" class="text-[11px] text-indigo-200 truncate font-mono"></span>
                 </div>
-                <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                        <h1 id="headerMainTitle" class="font-bold text-base text-slate-900 tracking-tight truncate">立て替え精算ノート</h1>
-                        <span id="sharedModeBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">共有中</span>
+                <button type="button" id="exitPreviewBtn"
+                    class="px-2.5 py-1 rounded-lg bg-white text-indigo-950 hover:bg-indigo-100 text-[11px] font-bold shrink-0 transition-colors">
+                    管理者画面へ戻る
+                </button>
+            </div>
+        </div>
+
+        <!-- ヘッダー -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                        <i data-lucide="wallet" class="w-4 h-4"></i>
                     </div>
-                    <p id="headerSubTitle" class="text-[11px] font-semibold text-slate-400 truncate leading-tight"></p>
-                </div>
-            </div>
-            <!-- 管理者コントロール（共有URLで開いた場合は完全に非表示） -->
-            <div id="adminControlsWrap" class="flex items-center gap-1.5 shrink-0">
-                <!-- 管理者パネルボタン（管理者URLでアクセス中のみ表示・パスキー不要） -->
-                <button type="button" id="openAdminPanelBtn"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition-colors">
-                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-600"></i>
-                    管理パネル
-                </button>
-            </div>
-        </div>
-
-        <!-- ノート切替バー（管理者URLでのアクセス中のみ表示：他のメンバーには全ノートを見せない） -->
-        <div id="adminNoteBar" class="hidden max-w-2xl mx-auto px-4 pb-2 flex flex-wrap items-center gap-1.5">
-            <div class="relative flex-1 min-w-[160px]">
-                <i data-lucide="book-open" class="w-3.5 h-3.5 text-indigo-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                <select id="noteSelector"
-                    class="w-full pl-8 pr-8 py-1.5 bg-amber-50/70 border border-amber-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all truncate">
-                    <!-- JSで描画 -->
-                </select>
-            </div>
-            <button type="button" id="quickShareUrlBtn"
-                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition-colors shrink-0"
-                title="このノート専用の共有URLをコピー">
-                <i data-lucide="link" class="w-3.5 h-3.5"></i>
-                共有URL
-            </button>
-            <button type="button" id="quickPreviewSharedBtn"
-                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0"
-                title="メンバーにどう見えるか確認">
-                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                <span class="hidden sm:inline">メンバー視点</span>
-            </button>
-            <button type="button" id="quickNewNoteBtn"
-                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors shrink-0">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span class="hidden sm:inline">新規</span>
-            </button>
-        </div>
-
-        <!-- タブナビゲーション -->
-        <nav class="max-w-2xl mx-auto px-4 pb-2.5">
-            <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
-                <button type="button" data-tab="members"
-                    class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
-                    <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">1</span>
-                    <span>メンバー</span>
-                    <span id="tabBadgeMembers" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
-                </button>
-                <button type="button" data-tab="expenses"
-                    class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
-                    <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">2</span>
-                    <span>支払い記録</span>
-                    <span id="tabBadgeExpenses" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
-                </button>
-                <button type="button" data-tab="settlement"
-                    class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
-                    <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">3</span>
-                    <span>精算結果</span>
-                </button>
-            </div>
-        </nav>
-    </header>
-
-    <!-- メインコンテンツ -->
-    <main class="max-w-2xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
-
-        <!-- タブ1: メンバー管理 -->
-        <section id="tab-members" class="tab-panel hidden space-y-4 fade-in">
-            <!-- ノート名設定（共有URLで開いた場合は非表示） -->
-            <div id="eventNameCard" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-                <label for="eventNameInput" class="block text-xs font-bold text-slate-500 mb-1.5">現在のノート名（イベント名）</label>
-                <input type="text" id="eventNameInput" placeholder="例：冬の旅行、ホームパーティ"
-                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
-            </div>
-
-            <!-- メンバー追加・一覧 -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                        <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
-                        参加メンバー
-                    </h2>
-                    <span id="memberCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">0人</span>
-                </div>
-                <p class="text-xs text-slate-500 mb-3">旅行やパーティに参加するメンバーを追加してください。</p>
-
-                <!-- 途中追加時の挙動の明記 -->
-                <div class="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2 leading-relaxed">
-                    <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
-                    <span>※後からメンバーを追加しても、過去の支払いには自動で含まれません。含めたい場合は『支払い記録』の編集から対象に追加してください。</span>
-                </div>
-
-                <p class="text-[11px] text-slate-400 mb-3 flex items-center gap-1">
-                    <i data-lucide="palette" class="w-3.5 h-3.5"></i>
-                    メンバーの色バッジをタップするとランダムで色を変更できます
-                </p>
-
-                <!-- メンバー追加フォーム -->
-                <form id="addMemberForm" class="flex gap-2 mb-4">
-                    <input type="text" id="newMemberName" placeholder="名前を入力（例：たろう）" autocomplete="off"
-                        class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
-                    <button type="submit"
-                        class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all shrink-0 flex items-center gap-1">
-                        <i data-lucide="user-plus" class="w-4 h-4"></i>
-                        追加
-                    </button>
-                </form>
-
-                <!-- メンバー一覧 -->
-                <div id="memberList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <!-- JSで描画 -->
-                </div>
-            </div>
-        </section>
-
-        <!-- タブ2: 支払い記録 -->
-        <section id="tab-expenses" class="tab-panel hidden space-y-5 fade-in">
-            <!-- 支出入力フォーム -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-                <div class="flex items-center justify-between mb-3">
-                    <h2 id="expenseFormTitle" class="font-bold text-slate-900 text-base flex items-center gap-2">
-                        <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
-                        支払いを記録する
-                    </h2>
-                    <button type="button" id="cancelEditBtn"
-                        class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
-                        編集をキャンセル
-                    </button>
-                </div>
-
-                <!-- 下書き復元通知バー -->
-                <div id="draftNoticeBar" class="hidden mb-3 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs flex items-center justify-between gap-2">
-                    <span class="flex items-center gap-1.5 font-medium">
-                        <i data-lucide="save" class="w-3.5 h-3.5 text-sky-600 shrink-0"></i>
-                        入力途中の下書きを自動保存・復元しています
-                    </span>
-                    <button type="button" id="discardDraftBtn"
-                        class="text-[11px] font-bold text-sky-700 hover:text-sky-900 underline shrink-0">
-                        クリア
-                    </button>
-                </div>
-
-                <!-- バリデーションエラー表示 -->
-                <div id="expenseFormErrors" class="hidden mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
-                    <p class="font-bold flex items-center gap-1.5">
-                        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-                        入力内容を確認してください（入力中のデータは保持されています）
-                    </p>
-                    <ul id="expenseFormErrorList" class="list-disc list-inside pl-1 space-y-0.5"></ul>
-                </div>
-
-                <form id="expenseForm" class="space-y-3.5" novalidate>
-                    <input type="hidden" id="editingExpenseId" value="">
-
-                    <!-- 1. 日付（後日入力を考慮して最上段） -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="expenseDate" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
-                            <input type="date" id="expenseDate"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <h1 id="headerMainTitle" class="font-bold text-base text-slate-900 tracking-tight truncate">立て替え精算ノート</h1>
+                            <span id="sharedModeBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">共有中</span>
                         </div>
-                        <div>
-                            <label for="payerDropdownBtn" class="block text-xs font-bold text-slate-600 mb-1">支払った人</label>
-                            <input type="hidden" id="expensePayer" value="">
-                            <div id="payerDropdownWrap" class="relative">
-                                <button type="button" id="payerDropdownBtn" aria-haspopup="listbox" aria-expanded="false"
-                                    class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                                    <span id="payerDropdownLabel" class="flex items-center gap-2 min-w-0 truncate">
+                        <p id="headerSubTitle" class="text-[11px] font-semibold text-slate-400 truncate leading-tight"></p>
+                    </div>
+                </div>
+
+                <!-- 右側コントロール（リアルタイム同期バッジ ＋ 管理者パネル） -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <!-- スプレッドシート同期ステータス（クラウド連携時のみ表示） -->
+                    <button type="button" id="syncStatusBtn"
+                        class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600 transition-colors"
+                        title="タップして最新データを手動同期">
+                        <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span id="syncStatusText" class="hidden sm:inline">同期済</span>
+                        <i id="syncStatusIcon" data-lucide="refresh-cw" class="w-3 h-3 text-slate-400 shrink-0"></i>
+                    </button>
+
+                    <!-- 管理者コントロール（共有URLで開いた場合は完全に非表示） -->
+                    <div id="adminControlsWrap" class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" id="openAdminPanelBtn"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition-colors">
+                            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-600"></i>
+                            <span class="hidden sm:inline">管理パネル</span>
+                            <span class="sm:hidden">管理</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ノート切替バー（管理者URLでのアクセス中のみ表示：他のメンバーには全ノートを見せない） -->
+            <div id="adminNoteBar" class="hidden max-w-2xl mx-auto px-4 pb-2 flex flex-wrap items-center gap-1.5">
+                <div class="relative flex-1 min-w-[160px]">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5 text-indigo-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <select id="noteSelector"
+                        class="w-full pl-8 pr-8 py-1.5 bg-amber-50/70 border border-amber-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all truncate">
+                        <!-- JSで描画 -->
+                    </select>
+                </div>
+                <button type="button" id="quickShareUrlBtn"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition-colors shrink-0"
+                    title="このノート専用の共有URLをコピー">
+                    <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                    共有URL
+                </button>
+                <button type="button" id="quickPreviewSharedBtn"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0"
+                    title="メンバーにどう見えるか確認">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">メンバー視点</span>
+                </button>
+                <button type="button" id="quickNewNoteBtn"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors shrink-0">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">新規</span>
+                </button>
+            </div>
+
+            <!-- タブナビゲーション -->
+            <nav class="max-w-2xl mx-auto px-4 pb-2.5">
+                <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <button type="button" data-tab="members"
+                        class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
+                        <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">1</span>
+                        <span>メンバー</span>
+                        <span id="tabBadgeMembers" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
+                    </button>
+                    <button type="button" data-tab="expenses"
+                        class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
+                        <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">2</span>
+                        <span>支払い記録</span>
+                        <span id="tabBadgeExpenses" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
+                    </button>
+                    <button type="button" data-tab="settlement"
+                        class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
+                        <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">3</span>
+                        <span>精算結果</span>
+                    </button>
+                </div>
+            </nav>
+        </header>
+
+        <!-- メインコンテンツ -->
+        <main class="max-w-2xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+
+            <!-- タブ1: メンバー管理 -->
+            <section id="tab-members" class="tab-panel hidden space-y-4 fade-in">
+                <!-- ノート名設定（共有URLで開いた場合は非表示） -->
+                <div id="eventNameCard" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="eventNameInput" class="block text-xs font-bold text-slate-500">現在のノート名（イベント名）</label>
+                        <span id="eventNameSavingBadge" class="hidden text-[10px] font-bold text-indigo-600">保存中...</span>
+                    </div>
+                    <input type="text" id="eventNameInput" placeholder="例：冬の旅行、ホームパーティ"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                </div>
+
+                <!-- メンバー追加・一覧 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+                    <div class="flex items-center justify-between mb-1">
+                        <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                            <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                            参加メンバー
+                        </h2>
+                        <span id="memberCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">0人</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">旅行やパーティに参加するメンバーを追加してください。</p>
+
+                    <!-- 途中追加時の挙動の明記 -->
+                    <div class="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2 leading-relaxed">
+                        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+                        <span>※後からメンバーを追加しても、過去の支払いには自動で含まれません。含めたい場合は『支払い記録』の編集から対象に追加してください。</span>
+                    </div>
+
+                    <p class="text-[11px] text-slate-400 mb-3 flex items-center gap-1">
+                        <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+                        メンバーの色バッジをタップするとランダムで色を変更できます
+                    </p>
+
+                    <!-- メンバー追加フォーム -->
+                    <form id="addMemberForm" class="flex gap-2 mb-4">
+                        <input type="text" id="newMemberName" placeholder="名前を入力（例：たろう）" autocomplete="off"
+                            class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                        <button type="submit" id="addMemberBtn"
+                            class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all shrink-0 flex items-center gap-1">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            追加
+                        </button>
+                    </form>
+
+                    <!-- メンバー一覧 -->
+                    <div id="memberList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <!-- JSで描画 -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- タブ2: 支払い記録 -->
+            <section id="tab-expenses" class="tab-panel hidden space-y-5 fade-in">
+                <!-- 支出入力フォーム -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 id="expenseFormTitle" class="font-bold text-slate-900 text-base flex items-center gap-2">
+                            <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
+                            支払いを記録する
+                        </h2>
+                        <button type="button" id="cancelEditBtn"
+                            class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
+                            編集をキャンセル
+                        </button>
+                    </div>
+
+                    <!-- 下書き復元通知バー -->
+                    <div id="draftNoticeBar" class="hidden mb-3 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs flex items-center justify-between gap-2">
+                        <span class="flex items-center gap-1.5 font-medium">
+                            <i data-lucide="save" class="w-3.5 h-3.5 text-sky-600 shrink-0"></i>
+                            入力途中の下書きを自動保存・復元しています
+                        </span>
+                        <button type="button" id="discardDraftBtn"
+                            class="text-[11px] font-bold text-sky-700 hover:text-sky-900 underline shrink-0">
+                            クリア
+                        </button>
+                    </div>
+
+                    <!-- バリデーション・通信エラー表示 -->
+                    <div id="expenseFormErrors" class="hidden mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
+                        <p class="font-bold flex items-center gap-1.5">
+                            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+                            内容を確認してください（入力中のデータは保持されています）
+                        </p>
+                        <ul id="expenseFormErrorList" class="list-disc list-inside pl-1 space-y-0.5"></ul>
+                    </div>
+
+                    <form id="expenseForm" class="space-y-3.5" novalidate>
+                        <input type="hidden" id="editingExpenseId" value="">
+
+                        <!-- 1. 日付（後日入力を考慮して最上段） -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="expenseDate" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
+                                <input type="date" id="expenseDate"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                            </div>
+                            <div>
+                                <label for="payerDropdownBtn" class="block text-xs font-bold text-slate-600 mb-1">支払った人</label>
+                                <input type="hidden" id="expensePayer" value="">
+                                <div id="payerDropdownWrap" class="relative">
+                                    <button type="button" id="payerDropdownBtn" aria-haspopup="listbox" aria-expanded="false"
+                                        class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                                        <span id="payerDropdownLabel" class="flex items-center gap-2 min-w-0 truncate">
+                                            <!-- JSで描画 -->
+                                        </span>
+                                        <i id="payerDropdownChevron" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-150"></i>
+                                    </button>
+                                    <div id="payerDropdownMenu" role="listbox"
+                                        class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 max-h-60 overflow-y-auto fade-in">
                                         <!-- JSで描画 -->
-                                    </span>
-                                    <i id="payerDropdownChevron" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-150"></i>
-                                </button>
-                                <div id="payerDropdownMenu" role="listbox"
-                                    class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 max-h-60 overflow-y-auto fade-in">
-                                    <!-- JSで描画 -->
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- 2. 内容・金額 -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="expenseTitle" class="block text-xs font-bold text-slate-600 mb-1">内容・品目</label>
-                            <input type="text" id="expenseTitle" placeholder="例：スーパー買い出し、高速代" autocomplete="off"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
-                        </div>
-                        <div>
-                            <label for="expenseAmount" class="block text-xs font-bold text-slate-600 mb-1">金額（円）</label>
-                            <div class="relative">
-                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">¥</span>
-                                <input type="number" id="expenseAmount" inputmode="numeric" min="1" step="1" placeholder="0"
-                                    class="w-full pl-8 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                        <!-- 2. 内容・金額 -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="expenseTitle" class="block text-xs font-bold text-slate-600 mb-1">内容・品目</label>
+                                <input type="text" id="expenseTitle" placeholder="例：スーパー買い出し、高速代" autocomplete="off"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                            </div>
+                            <div>
+                                <label for="expenseAmount" class="block text-xs font-bold text-slate-600 mb-1">金額（円）</label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">¥</span>
+                                    <input type="number" id="expenseAmount" inputmode="numeric" min="1" step="1" placeholder="0"
+                                        class="w-full pl-8 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- 3. 対象メンバー -->
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label class="text-xs font-bold text-slate-600">割り勘の対象メンバー</label>
-                            <div class="flex items-center gap-1.5">
-                                <button type="button" id="selectAllTargetsBtn"
-                                    class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors">
-                                    全員選択
-                                </button>
-                                <button type="button" id="clearAllTargetsBtn"
-                                    class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">
-                                    解除
-                                </button>
+                        <!-- 3. 対象メンバー -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="text-xs font-bold text-slate-600">割り勘の対象メンバー</label>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" id="selectAllTargetsBtn"
+                                        class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors">
+                                        全員選択
+                                    </button>
+                                    <button type="button" id="clearAllTargetsBtn"
+                                        class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">
+                                        解除
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="targetMembersContainer" class="flex flex-wrap gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                <!-- JSで描画 -->
                             </div>
                         </div>
-                        <div id="targetMembersContainer" class="flex flex-wrap gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                            <!-- JSで描画 -->
-                        </div>
-                    </div>
 
-                    <!-- プレビュー＆登録ボタン -->
-                    <div class="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <p id="formPerPersonPreview" class="text-xs font-semibold text-slate-500">
-                            1人あたり：—（1円単位切り上げ）
+                        <!-- プレビュー＆登録ボタン -->
+                        <div class="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <p id="formPerPersonPreview" class="text-xs font-semibold text-slate-500">
+                                1人あたり：—（1円単位切り上げ）
+                            </p>
+                            <button type="submit" id="submitExpenseBtn"
+                                class="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span id="submitExpenseBtnText">支払いを追加</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 支払い履歴一覧 -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between px-1">
+                        <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+                            <i data-lucide="list" class="w-4 h-4 text-slate-500"></i>
+                            記録された支払い
+                            <span id="expenseCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">0件</span>
+                        </h3>
+                        <p class="text-xs font-bold text-slate-600">
+                            合計 <span id="expenseTotalBadge" class="text-sm text-slate-900">¥0</span>
                         </p>
-                        <button type="submit"
-                            class="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5">
-                            <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                            <span id="submitExpenseBtnText">支払いを追加</span>
-                        </button>
                     </div>
-                </form>
-            </div>
+                    <div id="expenseList" class="space-y-2.5">
+                        <!-- JSで描画 -->
+                    </div>
+                </div>
+            </section>
 
-            <!-- 支払い履歴一覧 -->
-            <div class="space-y-3">
-                <div class="flex items-center justify-between px-1">
-                    <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                        <i data-lucide="list" class="w-4 h-4 text-slate-500"></i>
-                        記録された支払い
-                        <span id="expenseCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">0件</span>
-                    </h3>
-                    <p class="text-xs font-bold text-slate-600">
-                        合計 <span id="expenseTotalBadge" class="text-sm text-slate-900">¥0</span>
-                    </p>
+            <!-- タブ3: 精算結果 -->
+            <section id="tab-settlement" class="tab-panel hidden space-y-5 fade-in">
+                <!-- サマリーカード -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+                        <p class="text-[11px] font-bold text-slate-400 mb-1">支出合計</p>
+                        <p id="summaryTotalAmount" class="font-extrabold text-base sm:text-lg text-slate-900 truncate">¥0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+                        <p class="text-[11px] font-bold text-slate-400 mb-1">支払い件数</p>
+                        <p id="summaryExpenseCount" class="font-extrabold text-base sm:text-lg text-slate-900">0件</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+                        <p class="text-[11px] font-bold text-slate-400 mb-1">切り上げ差額</p>
+                        <p id="summarySurplusAmount" class="font-extrabold text-base sm:text-lg text-emerald-600">+¥0</p>
+                    </div>
                 </div>
-                <div id="expenseList" class="space-y-2.5">
-                    <!-- JSで描画 -->
-                </div>
-            </div>
-        </section>
 
-        <!-- タブ3: 精算結果 -->
-        <section id="tab-settlement" class="tab-panel hidden space-y-5 fade-in">
-            <!-- サマリーカード -->
-            <div class="grid grid-cols-3 gap-2.5">
-                <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
-                    <p class="text-[11px] font-bold text-slate-400 mb-1">支出合計</p>
-                    <p id="summaryTotalAmount" class="font-extrabold text-base sm:text-lg text-slate-900 truncate">¥0</p>
+                <div id="surplusNoticeBox" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2 leading-relaxed">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                    <span>各支払いを1円単位で切り上げ計算しているため、合計の切り上げ差額はそれぞれの立替者側へ自動的に調整されています。</span>
                 </div>
-                <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
-                    <p class="text-[11px] font-bold text-slate-400 mb-1">支払い件数</p>
-                    <p id="summaryExpenseCount" class="font-extrabold text-base sm:text-lg text-slate-900">0件</p>
-                </div>
-                <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
-                    <p class="text-[11px] font-bold text-slate-400 mb-1">切り上げ差額</p>
-                    <p id="summarySurplusAmount" class="font-extrabold text-base sm:text-lg text-emerald-600">+¥0</p>
-                </div>
-            </div>
 
-            <div id="surplusNoticeBox" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2 leading-relaxed">
-                <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                <span>各支払いを1円単位で切り上げ計算しているため、合計の切り上げ差額はそれぞれの立替者側へ自動的に調整されています。</span>
-            </div>
-
-            <!-- 精算プラン（誰が誰にいくら渡すか） -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                        <i data-lucide="arrow-left-right" class="w-4 h-4 text-emerald-600"></i>
-                        精算プラン（誰が誰に払うか）
-                    </h2>
-                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">1円切り上げ固定</span>
-                </div>
-                <div id="transferList" class="space-y-2.5">
-                    <!-- JSで描画 -->
-                </div>
-            </div>
-
-            <!-- メンバー別 負担内訳詳細モード（アコーディオン） -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                <!-- 精算プラン（誰が誰にいくら渡すか） -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
                         <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                            <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-600"></i>
-                            メンバー別・項目ごとの負担内訳
+                            <i data-lucide="arrow-left-right" class="w-4 h-4 text-emerald-600"></i>
+                            精算プラン（誰が誰に払うか）
                         </h2>
-                        <p class="text-[11px] text-slate-500 mt-0.5">各メンバーをタップすると「割った後の負担額」を項目別に確認できます</p>
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">1円切り上げ固定</span>
                     </div>
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" id="expandAllDetailsBtn"
-                            class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
-                            すべて開く
-                        </button>
-                        <button type="button" id="collapseAllDetailsBtn"
-                            class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
-                            すべて閉じる
-                        </button>
+                    <div id="transferList" class="space-y-2.5">
+                        <!-- JSで描画 -->
                     </div>
                 </div>
-                <div id="memberBreakdownList" class="space-y-2.5">
-                    <!-- JSで描画 -->
-                </div>
-            </div>
 
-            <!-- LINEシェア機能 -->
-            <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                            <i data-lucide="share-2" class="w-4 h-4"></i>
-                        </div>
+                <!-- メンバー別 負担内訳詳細モード（アコーディオン） -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="font-bold text-sm">精算結果をLINE等でシェア</h3>
-                            <p class="text-[11px] text-slate-400">読みやすく整形してクリップボードへコピーします</p>
+                            <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                                <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-600"></i>
+                                メンバー別・項目ごとの負担内訳
+                            </h2>
+                            <p class="text-[11px] text-slate-500 mt-0.5">各メンバーをタップすると「割った後の負担額」を項目別に確認できます</p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" id="expandAllDetailsBtn"
+                                class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                                すべて開く
+                            </button>
+                            <button type="button" id="collapseAllDetailsBtn"
+                                class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                                すべて閉じる
+                            </button>
                         </div>
                     </div>
+                    <div id="memberBreakdownList" class="space-y-2.5">
+                        <!-- JSで描画 -->
+                    </div>
                 </div>
-                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-                    <input type="checkbox" id="includeMemberTotalsCheckbox" checked
-                        class="w-4 h-4 rounded accent-emerald-500">
-                    <span>各自の負担合計もテキストに含める</span>
-                </label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button type="button" id="copyLineBtn"
-                        class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
-                        <i data-lucide="copy" class="w-4 h-4"></i>
-                        精算テキストをコピー
-                    </button>
-                    <button type="button" id="copyCurrentShareUrlBtn"
-                        class="w-full py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
-                        <i data-lucide="link" class="w-4 h-4 text-emerald-400"></i>
-                        <span id="copyCurrentShareUrlText">このノートの共有URLコピー</span>
-                    </button>
-                </div>
-            </div>
-        </section>
-    </main>
 
-    <!-- フッター -->
-    <footer class="max-w-2xl w-full mx-auto px-4 py-6 text-center text-[11px] text-slate-400">
-        データはブラウザ内に自動保存されます｜1円単位切り上げ固定
-    </footer>
+                <!-- LINEシェア機能 -->
+                <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                                <i data-lucide="share-2" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-sm">精算結果をLINE等でシェア</h3>
+                                <p class="text-[11px] text-slate-400">読みやすく整形してクリップボードへコピーします</p>
+                            </div>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                        <input type="checkbox" id="includeMemberTotalsCheckbox" checked
+                            class="w-4 h-4 rounded accent-emerald-500">
+                        <span>各自の負担合計もテキストに含める</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" id="copyLineBtn"
+                            class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                            精算テキストをコピー
+                        </button>
+                        <button type="button" id="copyCurrentShareUrlBtn"
+                            class="w-full py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="link" class="w-4 h-4 text-emerald-400"></i>
+                            <span id="copyCurrentShareUrlText">このノートの共有URLコピー</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- フッター -->
+        <footer id="appFooterText" class="max-w-2xl w-full mx-auto px-4 py-6 text-center text-[11px] text-slate-400">
+            データはブラウザ内に自動保存されます｜1円単位切り上げ固定
+        </footer>
+    </div>
 
     <!-- カスタム確認モーダル（alert/confirm代替） -->
     <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
@@ -450,7 +509,7 @@
                     </div>
                     <div>
                         <h3 class="font-bold text-slate-900 text-sm">管理者パネル</h3>
-                        <p class="text-[11px] text-slate-500">URLで切り分け（パスキー不要）｜全ノート管理</p>
+                        <p id="adminPanelModeDesc" class="text-[11px] text-slate-500">URLで切り分け（パスキー不要）｜全ノート管理</p>
                     </div>
                 </div>
                 <button type="button" id="closeAdminPanelBtn" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
@@ -459,6 +518,11 @@
             </div>
 
             <div class="p-4 overflow-y-auto space-y-5 flex-1">
+                <!-- 同期モードステータス -->
+                <div id="adminSyncModeCard" class="p-3 rounded-xl border text-xs flex items-center justify-between gap-2">
+                    <!-- JSで描画 -->
+                </div>
+
                 <!-- 管理者専用URL（ブックマーク用・メンバーには教えない） -->
                 <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
                     <div class="flex items-center justify-between gap-2">
@@ -495,7 +559,7 @@
                     <form id="adminCreateNoteForm" class="flex gap-2">
                         <input type="text" id="adminNewNoteName" placeholder="新しいノート名（例：夏フェス）"
                             class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
-                        <button type="submit" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shrink-0">
+                        <button type="submit" id="adminCreateNoteBtn" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shrink-0">
                             + 作成
                         </button>
                     </form>
@@ -545,7 +609,7 @@
                 <!-- URL切り分けに関する補足 -->
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed flex items-start gap-2">
                     <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
-                    <span>URLで権限を切り分けています。管理者専用URL（<code class="font-mono text-slate-800">?admin=...</code>）では全ノートを閲覧・編集でき、各ノートの共有URL（<code class="font-mono text-slate-800">?n=...#s=...</code>）を開いたメンバーには、そのノート以外の情報や管理パネルは一切表示されません。</span>
+                    <span id="adminUrlNoteHelp">URLで権限を切り分けています。管理者専用URL（<code class="font-mono text-slate-800">?admin=...</code>）では全ノートを閲覧・編集でき、各ノートの共有URLを開いたメンバーには、そのノート以外の情報や管理パネルは一切表示されません。</span>
                 </div>
             </div>
 
@@ -566,10 +630,17 @@
 
     <script>
         // ==========================================
+        // ★ Googleスプレッドシート連携設定（リアルタイム共有）
+        // ==========================================
+        const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyZy8nYHKH759joJG_2x1ewBIiGODpm7V9eHogbuNzU7ScgJGEW-Hv9FsqdNIkJmCyI0Q/exec';
+        const POLL_INTERVAL_MS = 12000; // 自動同期の間隔（12秒）
+
+        // ==========================================
         // 定数・カラーパレット
         // ==========================================
         const APP_STORAGE_KEY = 'smart_tatekae_multi_v1';
         const SHARED_NOTE_STORAGE_PREFIX = 'smart_tatekae_shared_v1_';
+        const DRAFT_STORAGE_PREFIX = 'smart_tatekae_draft_v2_';
 
         // 16色の視認性の高いメンバーカラーパレット
         const MEMBER_COLORS = [
@@ -591,6 +662,10 @@
             { id: 'yellow',  bg: '#ca8a04' }
         ];
 
+        function isCloudMode() {
+            return Boolean(GAS_API_URL && GAS_API_URL.trim().startsWith('http'));
+        }
+
         // ==========================================
         // ユーティリティ関数
         // ==========================================
@@ -610,6 +685,12 @@
             const m = String(d.getMonth() + 1).padStart(2, '0');
             const day = String(d.getDate()).padStart(2, '0');
             return `${y}-${m}-${day}`;
+        }
+
+        function formatTimeHHMM(dateObj = new Date()) {
+            const h = String(dateObj.getHours()).padStart(2, '0');
+            const m = String(dateObj.getMinutes()).padStart(2, '0');
+            return `${h}:${m}`;
         }
 
         function formatDateShort(dateStr) {
@@ -634,7 +715,6 @@
             }
         }
 
-        // ノート固有のランダムなURL識別子を生成（推測されにくい8文字）
         function generateShareId() {
             const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
             let result = '';
@@ -644,7 +724,6 @@
             return result;
         }
 
-        // 管理者専用のランダムURLキーを生成（パスキー不要のURL切り分け用）
         function generateAdminKey() {
             const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
             let result = 'adm_';
@@ -654,26 +733,27 @@
             return result;
         }
 
-        // 管理者専用URLを組み立てる
-        function buildAdminUrl() {
-            if (!appData.adminKey) {
-                appData.adminKey = generateAdminKey();
-                saveState();
-            }
-            const query = `?admin=${encodeURIComponent(appData.adminKey)}`;
+        function getBasePageUrl() {
             try {
                 const proto = window.location.protocol;
                 if (proto === 'http:' || proto === 'https:' || proto === 'file:') {
-                    const base = window.location.href.split('?')[0].split('#')[0];
-                    return base + query;
+                    return window.location.href.split('?')[0].split('#')[0];
                 }
             } catch (e) {
-                // iframe等の特殊環境は下のフォールバックへ
+                // 無視
             }
-            return `https://warikan.app/note${query}`;
+            return 'https://warikan.app/note';
         }
 
-        // アドレスバーを管理者URL（?admin=...）へ同期する（可能な環境のみ）
+        function buildAdminUrl() {
+            if (!appData.adminKey && !isCloudMode()) {
+                appData.adminKey = generateAdminKey();
+                saveState();
+            }
+            const query = `?admin=${encodeURIComponent(appData.adminKey || '')}`;
+            return getBasePageUrl() + query;
+        }
+
         function syncBrowserUrlToAdmin() {
             try {
                 if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
@@ -685,7 +765,7 @@
             }
         }
 
-        // ノート単体データをURLセーフなBase64文字列へ変換（他のノートは一切含めない）
+        // ローカルモード用：ノート単体データをURLセーフBase64へ変換
         function encodeNoteForShare(note) {
             const compact = {
                 s: note.shareId || generateShareId(),
@@ -708,7 +788,6 @@
             return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         }
 
-        // URLハッシュからノート単体データを復元
         function decodeNoteFromShare(encoded) {
             try {
                 let b64 = String(encoded).replace(/-/g, '+').replace(/_/g, '/');
@@ -739,8 +818,7 @@
                         amount: Number(arr[4]) || 0,
                         participants: Array.isArray(arr[5]) ? arr[5] : [],
                         createdAt: arr[6] || (idx + 1)
-                    })),
-                    draft: null
+                    }))
                 };
             } catch (e) {
                 return null;
@@ -751,50 +829,31 @@
         function buildShareUrl(note) {
             if (!note.shareId) {
                 note.shareId = generateShareId();
-                saveState();
+                if (!isCloudMode()) saveState();
             }
+            // スプレッドシート連携時は短い綺麗なURL（?n=xxxxxxxx）だけでリアルタイム共有！
+            if (isCloudMode()) {
+                return `${getBasePageUrl()}?n=${encodeURIComponent(note.shareId)}`;
+            }
+            // ローカルモード時はURL末尾にデータを埋め込む
             const payload = encodeNoteForShare(note);
-            const queryAndHash = `?n=${encodeURIComponent(note.shareId)}#s=${payload}`;
-            try {
-                const proto = window.location.protocol;
-                if (proto === 'http:' || proto === 'https:' || proto === 'file:') {
-                    const base = window.location.href.split('?')[0].split('#')[0];
-                    return base + queryAndHash;
-                }
-            } catch (e) {
-                // iframe等の特殊環境は下のフォールバックへ
-            }
-            return `https://warikan.app/note${queryAndHash}`;
+            return `${getBasePageUrl()}?n=${encodeURIComponent(note.shareId)}#s=${payload}`;
         }
 
-        // URLから共有モードを検出する
-        function parseSharedNoteFromCurrentUrl() {
+        function parseSharedNoteFromCurrentUrlLocal() {
             try {
                 const hash = window.location.hash || '';
                 const searchParams = new URLSearchParams(window.location.search || '');
                 const noteKey = searchParams.get('n');
 
-                // #s=<encoded> がある場合は、その単一ノートを復元（他端末から開いた場合も動作）
                 const hashMatch = hash.match(/[#&]?s=([^&]+)/);
                 if (hashMatch && hashMatch[1]) {
                     const decoded = decodeNoteFromShare(hashMatch[1]);
                     if (decoded) {
                         if (noteKey) decoded.shareId = noteKey;
-                        // メンバー側での下書きのみローカルキャッシュから復元
-                        try {
-                            const cachedRaw = localStorage.getItem(SHARED_NOTE_STORAGE_PREFIX + decoded.shareId);
-                            if (cachedRaw) {
-                                const cached = JSON.parse(cachedRaw);
-                                if (cached && cached.draft) decoded.draft = cached.draft;
-                            }
-                        } catch (e) {
-                            // 無視
-                        }
                         return decoded;
                     }
                 }
-
-                // ?n=<shareId> のみ指定されている場合は同一ブラウザ内の該当ノートを共有モードで開く
                 if (noteKey) {
                     const matched = appData.notes.find(n => n.shareId === noteKey || n.id === noteKey);
                     if (matched) {
@@ -808,7 +867,193 @@
         }
 
         // ==========================================
-        // 初期データ・状態管理
+        // スプレッドシート（GAS Webアプリ）通信レイヤー
+        // ==========================================
+        function setSyncBadge(status, labelText) {
+            const btn = document.getElementById('syncStatusBtn');
+            const dot = document.getElementById('syncStatusDot');
+            const text = document.getElementById('syncStatusText');
+            const icon = document.getElementById('syncStatusIcon');
+            if (!btn || !isCloudMode()) return;
+
+            btn.classList.remove('hidden');
+            btn.classList.add('inline-flex');
+
+            if (status === 'syncing') {
+                dot.className = 'w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0';
+                text.textContent = labelText || '同期中...';
+                icon.classList.add('animate-spin-slow');
+            } else if (status === 'ok') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+                text.textContent = labelText || `同期済 ${formatTimeHHMM()}`;
+                icon.classList.remove('animate-spin-slow');
+            } else if (status === 'error') {
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+                text.textContent = labelText || '同期エラー';
+                icon.classList.remove('animate-spin-slow');
+            }
+        }
+
+        async function gasGet(params) {
+            const url = new URL(GAS_API_URL.trim());
+            Object.entries(params).forEach(([k, v]) => {
+                if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+            });
+            url.searchParams.set('_t', String(Date.now()));
+            const res = await fetch(url.toString(), {
+                method: 'GET',
+                redirect: 'follow',
+                cache: 'no-store'
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!data || data.ok === false) {
+                const err = new Error(data && data.message ? data.message : 'スプレッドシートからの読み込みに失敗しました');
+                err.code = data && data.error ? data.error : 'API_ERROR';
+                throw err;
+            }
+            return data;
+        }
+
+        async function gasPost(payload) {
+            // CORSプリフライトを回避するため text/plain でJSON文字列を送信
+            const res = await fetch(GAS_API_URL.trim(), {
+                method: 'POST',
+                redirect: 'follow',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!data || data.ok === false) {
+                const err = new Error(data && data.message ? data.message : 'スプレッドシートへの保存に失敗しました');
+                err.code = data && data.error ? data.error : 'API_ERROR';
+                throw err;
+            }
+            return data;
+        }
+
+        function buildAuthPayload() {
+            if (isSharedView) {
+                return { shareId: state.shareId };
+            }
+            return { adminKey: appData.adminKey, noteId: state.id };
+        }
+
+        function normalizeNoteObject(note) {
+            return {
+                id: String(note.id || ('note_' + Date.now())),
+                shareId: String(note.shareId || generateShareId()),
+                name: String(note.name || '無題のノート'),
+                createdAt: Number(note.createdAt) || Date.now(),
+                activeTab: note.activeTab || 'expenses',
+                members: Array.isArray(note.members) ? note.members.map(m => ({
+                    id: String(m.id),
+                    name: String(m.name || ''),
+                    color: String(m.color || '#4f46e5')
+                })) : [],
+                expenses: Array.isArray(note.expenses) ? note.expenses.map((ex, idx) => ({
+                    id: String(ex.id || ('e_' + idx)),
+                    date: String(ex.date || getTodayString()),
+                    title: String(ex.title || ''),
+                    payerId: String(ex.payerId || ''),
+                    amount: Number(ex.amount) || 0,
+                    participants: Array.isArray(ex.participants) ? ex.participants.map(String) : [],
+                    createdAt: Number(ex.createdAt) || (idx + 1)
+                })) : []
+            };
+        }
+
+        function applyCloudResponse(data, preserveFormState = true) {
+            const prevTab = state ? state.activeTab : 'expenses';
+            const prevMemberIds = new Set((state && state.members ? state.members : []).map(m => m.id));
+
+            if (isSharedView && data.note) {
+                const updated = normalizeNoteObject(data.note);
+                updated.activeTab = prevTab || 'expenses';
+                sharedNoteState = updated;
+                state = sharedNoteState;
+            } else if (!isSharedView && Array.isArray(data.notes) && data.notes.length > 0) {
+                const prevActiveId = appData.activeNoteId;
+                appData.notes = data.notes.map(n => {
+                    const norm = normalizeNoteObject(n);
+                    if (norm.id === prevActiveId) norm.activeTab = prevTab || 'expenses';
+                    return norm;
+                });
+                if (data.adminKey) appData.adminKey = String(data.adminKey);
+                if (!appData.notes.some(n => n.id === appData.activeNoteId)) {
+                    appData.activeNoteId = appData.notes[0].id;
+                }
+                state = getActiveNote();
+            }
+
+            // フォーム入力中の対象メンバー選択を維持しつつ、存在しなくなったIDのみ除外
+            if (preserveFormState) {
+                const validIds = new Set(state.members.map(m => m.id));
+                const nextSelected = new Set();
+                selectedTargetIds.forEach(id => {
+                    if (validIds.has(id)) nextSelected.add(id);
+                });
+                // 新規登録状態かつメンバーが0→増えた直後なら全員選択にする
+                if (prevMemberIds.size === 0 && state.members.length > 0 && nextSelected.size === 0) {
+                    state.members.forEach(m => nextSelected.add(m.id));
+                }
+                selectedTargetIds = nextSelected;
+            } else {
+                selectedTargetIds = new Set(state.members.map(m => m.id));
+            }
+
+            // ノート名入力欄はフォーカス中でなければ同期
+            const eventNameInput = document.getElementById('eventNameInput');
+            if (eventNameInput && document.activeElement !== eventNameInput) {
+                eventNameInput.value = state.name || '';
+            }
+
+            setSyncBadge('ok', `同期済 ${formatTimeHHMM()}`);
+            renderAll();
+            if (!document.getElementById('adminPanelModal').classList.contains('hidden')) {
+                renderAdminUrlBox();
+                renderAdminNoteList();
+            }
+        }
+
+        async function syncFromCloud(showToastOnDone = false) {
+            if (!isCloudMode() || isMutating || isSyncing) return;
+            isSyncing = true;
+            setSyncBadge('syncing');
+            try {
+                let data;
+                if (isSharedView) {
+                    data = await gasGet({ action: 'getSharedNote', shareId: state.shareId });
+                } else {
+                    data = await gasGet({ action: 'getAdminData', adminKey: appData.adminKey });
+                }
+                applyCloudResponse(data, true);
+                if (showToastOnDone) {
+                    showToast('スプレッドシートと最新同期しました', 'refresh-cw', 'text-emerald-400');
+                }
+            } catch (err) {
+                setSyncBadge('error', '同期失敗');
+                if (showToastOnDone) {
+                    showToast(err.message || '同期に失敗しました', 'alert-circle', 'text-rose-400');
+                }
+            } finally {
+                isSyncing = false;
+            }
+        }
+
+        function startCloudPolling() {
+            if (!isCloudMode()) return;
+            if (pollTimer) clearInterval(pollTimer);
+            pollTimer = setInterval(() => {
+                if (!document.hidden && !isMutating && !isSyncing) {
+                    syncFromCloud(false);
+                }
+            }, POLL_INTERVAL_MS);
+        }
+
+        // ==========================================
+        // ローカル初期データ・状態管理
         // ==========================================
         function createDefaultAppData() {
             const today = getTodayString();
@@ -852,8 +1097,7 @@
                         participants: ['m1', 'm2', 'm3', 'm4'],
                         createdAt: 3
                     }
-                ],
-                draft: null
+                ]
             };
             const note2 = {
                 id: 'note_home_party',
@@ -862,8 +1106,7 @@
                 createdAt: Date.now(),
                 activeTab: 'members',
                 members: [],
-                expenses: [],
-                draft: null
+                expenses: []
             };
             return {
                 activeNoteId: note1.id,
@@ -872,7 +1115,7 @@
             };
         }
 
-        function loadAppData() {
+        function loadLocalAppData() {
             try {
                 const raw = localStorage.getItem(APP_STORAGE_KEY);
                 if (!raw) return createDefaultAppData();
@@ -880,24 +1123,12 @@
                 if (!Array.isArray(parsed.notes) || parsed.notes.length === 0) {
                     return createDefaultAppData();
                 }
-                parsed.notes.forEach(note => {
-                    if (!note.shareId) note.shareId = generateShareId();
-                    if (!Array.isArray(note.members)) note.members = [];
-                    if (!Array.isArray(note.expenses)) note.expenses = [];
-                    note.members.forEach(m => {
-                        if (!m.color) m.color = pickRandomColor(note.members);
+                parsed.notes = parsed.notes.map(note => {
+                    const norm = normalizeNoteObject(note);
+                    norm.members.forEach(m => {
+                        if (!m.color) m.color = pickRandomColor(norm.members);
                     });
-                    note.expenses = note.expenses.map((ex, idx) => ({
-                        id: ex.id || ('e_' + idx),
-                        date: ex.date || getTodayString(),
-                        title: ex.title || '',
-                        payerId: ex.payerId,
-                        amount: Number(ex.amount) || 0,
-                        participants: Array.isArray(ex.participants)
-                            ? ex.participants
-                            : (Array.isArray(ex.targetIds) ? ex.targetIds : []),
-                        createdAt: ex.createdAt || (idx + 1)
-                    }));
+                    return norm;
                 });
                 if (!parsed.adminKey) parsed.adminKey = generateAdminKey();
                 return parsed;
@@ -906,19 +1137,28 @@
             }
         }
 
-        let appData = loadAppData();
-        let isAdminMode = true;          // 管理者URL（または初期起動）による管理者モードか
-        let isSharedView = false;        // メンバー共有URL（?n=...）で開いている状態か
-        let isPreviewingShared = false;  // 管理者が「メンバー視点」プレビュー中か
-        let sharedNoteState = null;      // 共有モード専用の独立ステート（管理者の他ノートと完全分離）
+        let appData = isCloudMode()
+            ? { activeNoteId: '', adminKey: '', notes: [] }
+            : loadLocalAppData();
+        let isAdminMode = true;
+        let isSharedView = false;
+        let isPreviewingShared = false;
+        let sharedNoteState = null;
         let selectedTargetIds = new Set();
         let expandedMemberIds = new Set();
         let confirmCallback = null;
         let toastTimer = null;
+        let pollTimer = null;
+        let renameDebounceTimer = null;
+        let isMutating = false;
+        let isSyncing = false;
 
         function getActiveNote() {
             if (isSharedView && sharedNoteState) {
                 return sharedNoteState;
+            }
+            if (!appData.notes || appData.notes.length === 0) {
+                return { id: '', shareId: '', name: '', activeTab: 'expenses', members: [], expenses: [] };
             }
             let note = appData.notes.find(n => n.id === appData.activeNoteId);
             if (!note) {
@@ -931,9 +1171,9 @@
         let state = getActiveNote();
 
         function saveState() {
+            if (isCloudMode()) return; // クラウドモードはAPI経由でスプレッドシートへ保存
             try {
                 if (isSharedView && sharedNoteState) {
-                    // 共有モード時は管理者の全ノートデータを絶対に上書きせず、このノート専用キーへ保存
                     localStorage.setItem(
                         SHARED_NOTE_STORAGE_PREFIX + (sharedNoteState.shareId || 'default'),
                         JSON.stringify(sharedNoteState)
@@ -942,8 +1182,64 @@
                 }
                 localStorage.setItem(APP_STORAGE_KEY, JSON.stringify(appData));
             } catch (e) {
-                // プライベートブラウジング等の制限時は無視
+                // 無視
             }
+        }
+
+        // 下書きはクラウドモードでも「自分のブラウザ内だけ」に保存（他人に途中入力を見せない＋通信失敗時も消えない）
+        function getDraftStorageKey() {
+            const keyPart = (state && (state.shareId || state.id)) || 'default';
+            return DRAFT_STORAGE_PREFIX + keyPart;
+        }
+
+        function loadLocalDraft() {
+            try {
+                const raw = localStorage.getItem(getDraftStorageKey());
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function persistLocalDraft(draftObj) {
+            try {
+                if (draftObj) {
+                    localStorage.setItem(getDraftStorageKey(), JSON.stringify(draftObj));
+                } else {
+                    localStorage.removeItem(getDraftStorageKey());
+                }
+            } catch (e) {
+                // 無視
+            }
+        }
+
+        // ==========================================
+        // アクセス制限・ローダー画面制御
+        // ==========================================
+        function showInitialLoader(visible) {
+            const el = document.getElementById('initialLoader');
+            if (!el) return;
+            el.classList.toggle('hidden', !visible);
+            el.classList.toggle('flex', visible);
+        }
+
+        function showAccessGate(title, message, iconName = 'lock', showRetry = false) {
+            document.getElementById('appShell').classList.add('hidden');
+            const gate = document.getElementById('accessGateScreen');
+            gate.classList.remove('hidden');
+            gate.classList.add('flex');
+            document.getElementById('accessGateTitle').textContent = title;
+            document.getElementById('accessGateMessage').textContent = message;
+            const icon = document.getElementById('accessGateIcon');
+            icon.setAttribute('data-lucide', iconName);
+            document.getElementById('accessGateRetryBtn').classList.toggle('hidden', !showRetry);
+            refreshIcons();
+        }
+
+        function hideAccessGate() {
+            document.getElementById('accessGateScreen').classList.add('hidden');
+            document.getElementById('accessGateScreen').classList.remove('flex');
+            document.getElementById('appShell').classList.remove('hidden');
         }
 
         // ==========================================
@@ -957,7 +1253,9 @@
 
             if (isSharedView) {
                 if (mainTitle) mainTitle.textContent = noteName;
-                if (subTitle) subTitle.textContent = '共有中の立て替え精算ノート';
+                if (subTitle) subTitle.textContent = isCloudMode()
+                    ? 'リアルタイム共有中（スプレッドシート連携）'
+                    : '共有中の立て替え精算ノート';
                 if (sharedBadge) sharedBadge.classList.remove('hidden');
             } else {
                 if (mainTitle) mainTitle.textContent = '立て替え精算ノート';
@@ -1058,17 +1356,16 @@
             const noticeBar = document.getElementById('draftNoticeBar');
 
             if (hasContent) {
-                state.draft = { editingId, date, title, payerId, amount, participants };
+                persistLocalDraft({ editingId, date, title, payerId, amount, participants });
                 if (noticeBar) noticeBar.classList.remove('hidden');
             } else {
-                state.draft = null;
+                persistLocalDraft(null);
                 if (noticeBar) noticeBar.classList.add('hidden');
             }
-            saveState();
         }
 
         function restoreDraftIfPresent() {
-            const draft = state.draft;
+            const draft = loadLocalDraft();
             const noticeBar = document.getElementById('draftNoticeBar');
             const cancelEditBtn = document.getElementById('cancelEditBtn');
             const formTitle = document.getElementById('expenseFormTitle');
@@ -1123,9 +1420,8 @@
             hideFormErrors();
 
             if (clearSavedDraft) {
-                state.draft = null;
+                persistLocalDraft(null);
                 document.getElementById('draftNoticeBar').classList.add('hidden');
-                saveState();
             }
 
             renderExpenseFormSelects();
@@ -1181,10 +1477,33 @@
             refreshIcons();
         }
 
-        function randomizeMemberColor(memberId) {
+        async function randomizeMemberColor(memberId) {
             const member = state.members.find(m => m.id === memberId);
-            if (!member) return;
-            member.color = pickRandomColor(state.members, member.color);
+            if (!member || isMutating) return;
+            const nextColor = pickRandomColor(state.members, member.color);
+
+            if (isCloudMode()) {
+                isMutating = true;
+                setSyncBadge('syncing', '保存中...');
+                try {
+                    const res = await gasPost({
+                        action: 'updateMemberColor',
+                        ...buildAuthPayload(),
+                        memberId,
+                        color: nextColor
+                    });
+                    applyCloudResponse(res, true);
+                    showToast(`「${member.name}」のカラーを変更しました`, 'palette', 'text-indigo-300');
+                } catch (err) {
+                    setSyncBadge('error');
+                    showToast(err.message || '色の変更に失敗しました', 'alert-circle', 'text-rose-400');
+                } finally {
+                    isMutating = false;
+                }
+                return;
+            }
+
+            member.color = nextColor;
             saveState();
             renderAll();
             showToast(`「${member.name}」のカラーを変更しました`, 'palette', 'text-indigo-300');
@@ -1205,7 +1524,28 @@
             openConfirmModal(
                 'メンバーを削除',
                 `メンバー「${member.name}」を削除しますか？`,
-                () => {
+                async () => {
+                    if (isCloudMode()) {
+                        isMutating = true;
+                        setSyncBadge('syncing', '削除中...');
+                        try {
+                            const res = await gasPost({
+                                action: 'deleteMember',
+                                ...buildAuthPayload(),
+                                memberId
+                            });
+                            selectedTargetIds.delete(memberId);
+                            expandedMemberIds.delete(memberId);
+                            applyCloudResponse(res, true);
+                            showToast(`「${member.name}」を削除しました`);
+                        } catch (err) {
+                            setSyncBadge('error');
+                            showToast(err.message || '削除に失敗しました', 'alert-circle', 'text-rose-400');
+                        } finally {
+                            isMutating = false;
+                        }
+                        return;
+                    }
                     state.members = state.members.filter(m => m.id !== memberId);
                     selectedTargetIds.delete(memberId);
                     expandedMemberIds.delete(memberId);
@@ -1499,7 +1839,29 @@
             openConfirmModal(
                 '支払い記録を削除',
                 `「${ex.title}（¥${(Number(ex.amount) || 0).toLocaleString('ja-JP')}）」を削除しますか？`,
-                () => {
+                async () => {
+                    if (isCloudMode()) {
+                        isMutating = true;
+                        setSyncBadge('syncing', '削除中...');
+                        try {
+                            const res = await gasPost({
+                                action: 'deleteExpense',
+                                ...buildAuthPayload(),
+                                expenseId
+                            });
+                            if (document.getElementById('editingExpenseId').value === expenseId) {
+                                resetExpenseForm(true);
+                            }
+                            applyCloudResponse(res, true);
+                            showToast('支払い記録を削除しました');
+                        } catch (err) {
+                            setSyncBadge('error');
+                            showToast(err.message || '削除に失敗しました', 'alert-circle', 'text-rose-400');
+                        } finally {
+                            isMutating = false;
+                        }
+                        return;
+                    }
                     state.expenses = state.expenses.filter(item => item.id !== expenseId);
                     if (document.getElementById('editingExpenseId').value === expenseId) {
                         resetExpenseForm(true);
@@ -1574,7 +1936,6 @@
                 net: m.credited - m.owed
             }));
 
-            // 最小送金回数に近い形で精算ルートを算出（グリーディ法）
             const creditors = balances
                 .filter(b => b.net > 0)
                 .map(b => ({ ...b, remaining: b.net }))
@@ -1624,7 +1985,6 @@
                 surplusBox.classList.toggle('hidden', roundingSurplus <= 0);
             }
 
-            // 精算プラン一覧
             const transferList = document.getElementById('transferList');
             if (transfers.length === 0) {
                 transferList.innerHTML = `
@@ -1651,7 +2011,6 @@
                 `).join('');
             }
 
-            // メンバー別・項目ごとの負担内訳（アコーディオン）
             const breakdownList = document.getElementById('memberBreakdownList');
             if (balances.length === 0) {
                 breakdownList.innerHTML = `
@@ -1742,7 +2101,7 @@
         }
 
         // ==========================================
-        // 管理者モード・パネル・共有ビュー切替（URLベース）
+        // 管理者モード・パネル・共有ビュー切替
         // ==========================================
         function updateAdminUI() {
             const controlsWrap = document.getElementById('adminControlsWrap');
@@ -1750,20 +2109,23 @@
             const eventNameCard = document.getElementById('eventNameCard');
             const previewBanner = document.getElementById('previewModeBanner');
             const shareUrlBtnText = document.getElementById('copyCurrentShareUrlText');
+            const footerEl = document.getElementById('appFooterText');
+
+            if (footerEl) {
+                footerEl.textContent = isCloudMode()
+                    ? 'Googleスプレッドシートへリアルタイム自動保存｜1円単位切り上げ固定'
+                    : 'データはブラウザ内に自動保存されます｜1円単位切り上げ固定';
+            }
 
             if (isSharedView || !isAdminMode) {
-                // 共有URLビュー：管理パネルボタン・全ノート切替バー・ノート名編集を完全に隠す
                 controlsWrap.classList.add('hidden');
                 noteBar.classList.add('hidden');
                 eventNameCard.classList.add('hidden');
-                if (shareUrlBtnText) shareUrlBtnText.textContent = '最新状態の共有URLコピー';
-                if (isPreviewingShared) {
-                    previewBanner.classList.remove('hidden');
-                } else {
-                    previewBanner.classList.add('hidden');
+                if (shareUrlBtnText) {
+                    shareUrlBtnText.textContent = isCloudMode() ? 'このノートの共有URLコピー' : '最新状態の共有URLコピー';
                 }
+                previewBanner.classList.toggle('hidden', !isPreviewingShared);
             } else {
-                // 管理者URLビュー：パスキー無しで即座に全ノート切替バー・管理パネルを表示
                 controlsWrap.classList.remove('hidden');
                 noteBar.classList.remove('hidden');
                 eventNameCard.classList.remove('hidden');
@@ -1772,6 +2134,36 @@
             }
             updateHeaderTitle();
             refreshIcons();
+        }
+
+        function renderAdminSyncModeCard() {
+            const card = document.getElementById('adminSyncModeCard');
+            if (!card) return;
+            if (isCloudMode()) {
+                card.className = 'p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-900 text-xs flex items-center justify-between gap-2';
+                card.innerHTML = `
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i data-lucide="cloud" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                        <div class="min-w-0">
+                            <p class="font-bold">スプレッドシート連携：オン</p>
+                            <p class="text-[11px] text-emerald-700 truncate">全員の変更がリアルタイム同期されます</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="syncFromCloud(true)"
+                        class="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold shrink-0">
+                        今すぐ同期
+                    </button>
+                `;
+            } else {
+                card.className = 'p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs flex items-center gap-2';
+                card.innerHTML = `
+                    <i data-lucide="hard-drive" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                    <div>
+                        <p class="font-bold">ブラウザ内保存モード（ローカル）</p>
+                        <p class="text-[11px] text-slate-500">コード先頭の GAS_API_URL を設定するとスプレッドシート同期に切り替わります</p>
+                    </div>
+                `;
+            }
         }
 
         function copyAdminUrl() {
@@ -1786,7 +2178,27 @@
             openConfirmModal(
                 '管理者URLキーを再発行',
                 '新しい管理者専用URLを発行しますか？（古い管理者URLは使用できなくなります。ブックマークを更新してください）',
-                () => {
+                async () => {
+                    if (isCloudMode()) {
+                        isMutating = true;
+                        setSyncBadge('syncing', '更新中...');
+                        try {
+                            const res = await gasPost({
+                                action: 'regenerateAdminKey',
+                                adminKey: appData.adminKey
+                            });
+                            applyCloudResponse(res, true);
+                            syncBrowserUrlToAdmin();
+                            renderAdminUrlBox();
+                            showToast('新しい管理者専用URLを発行しました', 'key-round', 'text-amber-400');
+                        } catch (err) {
+                            setSyncBadge('error');
+                            showToast(err.message || '再発行に失敗しました', 'alert-circle', 'text-rose-400');
+                        } finally {
+                            isMutating = false;
+                        }
+                        return;
+                    }
                     appData.adminKey = generateAdminKey();
                     saveState();
                     syncBrowserUrlToAdmin();
@@ -1824,16 +2236,13 @@
 
             closeAdminPanel();
             const shareUrl = buildShareUrl(targetNote);
-            // 他のノートの情報を一切持たない独立コピーで共有画面を再現
             sharedNoteState = JSON.parse(JSON.stringify(targetNote));
-            sharedNoteState.draft = null;
             isSharedView = true;
             isPreviewingShared = true;
             state = sharedNoteState;
             expandedMemberIds.clear();
 
-            // ブラウザのURLバーも可能な範囲で共有URL形式へ更新（プレビュー体験）
-            const shortUrlLabel = `?n=${targetNote.shareId}#s=...`;
+            const shortUrlLabel = isCloudMode() ? `?n=${targetNote.shareId}` : `?n=${targetNote.shareId}#s=...`;
             document.getElementById('previewUrlDisplay').textContent = shortUrlLabel;
             try {
                 const urlObj = new URL(shareUrl);
@@ -1841,7 +2250,7 @@
                     window.history.replaceState(null, '', urlObj.pathname + urlObj.search + urlObj.hash);
                 }
             } catch (e) {
-                // iframe等で履歴変更不可の場合は無視
+                // 無視
             }
 
             hideFormErrors();
@@ -1852,7 +2261,7 @@
             showToast(`「${targetNote.name}」のメンバー共有画面を表示中`, 'eye', 'text-sky-300');
         }
 
-        function exitSharedPreview() {
+        async function exitSharedPreview() {
             isSharedView = false;
             isPreviewingShared = false;
             isAdminMode = true;
@@ -1860,7 +2269,6 @@
             state = getActiveNote();
             expandedMemberIds.clear();
 
-            // URLバーを管理者専用URL（?admin=...）へ戻す
             syncBrowserUrlToAdmin();
 
             document.getElementById('eventNameInput').value = state.name || '';
@@ -1869,6 +2277,9 @@
             renderAll();
             restoreDraftIfPresent();
             switchTab(state.activeTab || 'expenses');
+            if (isCloudMode()) {
+                await syncFromCloud(false);
+            }
             showToast('管理者画面に戻りました', 'shield-check', 'text-amber-400');
         }
 
@@ -1877,8 +2288,27 @@
             if (!note) return;
             openConfirmModal(
                 '共有URLを再発行',
-                `「${note.name}」のURL識別子（?n=${note.shareId}）を新しく作り直しますか？`,
-                () => {
+                `「${note.name}」のURL識別子（?n=${note.shareId}）を新しく作り直しますか？（古い共有URLからはアクセスできなくなります）`,
+                async () => {
+                    if (isCloudMode()) {
+                        isMutating = true;
+                        setSyncBadge('syncing', '更新中...');
+                        try {
+                            const res = await gasPost({
+                                action: 'regenerateShareId',
+                                adminKey: appData.adminKey,
+                                noteId
+                            });
+                            applyCloudResponse(res, true);
+                            showToast('新しい共有URLを発行しました');
+                        } catch (err) {
+                            setSyncBadge('error');
+                            showToast(err.message || '再発行に失敗しました', 'alert-circle', 'text-rose-400');
+                        } finally {
+                            isMutating = false;
+                        }
+                        return;
+                    }
                     note.shareId = generateShareId();
                     saveState();
                     renderAdminNoteList();
@@ -1888,6 +2318,7 @@
         }
 
         function openAdminPanel() {
+            renderAdminSyncModeCard();
             renderAdminUrlBox();
             renderAdminNoteList();
             const modal = document.getElementById('adminPanelModal');
@@ -1904,6 +2335,7 @@
 
         function renderAdminNoteList() {
             const container = document.getElementById('adminNoteList');
+            if (!container) return;
             container.innerHTML = appData.notes.map(n => {
                 if (!n.shareId) n.shareId = generateShareId();
                 const isCurrent = n.id === appData.activeNoteId;
@@ -1920,39 +2352,38 @@
                             </div>
                             <div class="flex items-center gap-1 shrink-0">
                                 ${!isCurrent ? `
-                                    <button type="button" onclick="switchNote('${n.id}'); renderAdminNoteList();"
+                                    <button type="button" onclick="switchNote('${escapeHtml(n.id)}'); renderAdminNoteList();"
                                         class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-700">
                                         開く
                                     </button>
                                 ` : ''}
-                                <button type="button" onclick="renameNotePrompt('${n.id}')"
+                                <button type="button" onclick="renameNotePrompt('${escapeHtml(n.id)}')"
                                     class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-white transition-colors"
                                     title="名前を変更">
                                     <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
                                 </button>
-                                <button type="button" onclick="tryDeleteNote('${n.id}')"
+                                <button type="button" onclick="tryDeleteNote('${escapeHtml(n.id)}')"
                                     class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white transition-colors"
                                     title="削除">
                                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                 </button>
                             </div>
                         </div>
-                        <!-- ノートごとの専用共有URL操作 -->
                         <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-200/70">
                             <span class="text-[10px] font-mono text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">?n=${escapeHtml(n.shareId)}</span>
                             <div class="flex items-center gap-1">
-                                <button type="button" onclick="copyNoteShareUrl('${n.id}')"
+                                <button type="button" onclick="copyNoteShareUrl('${escapeHtml(n.id)}')"
                                     class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex items-center gap-1 transition-colors">
                                     <i data-lucide="link" class="w-3 h-3"></i>
                                     共有URLコピー
                                 </button>
-                                <button type="button" onclick="enterSharedPreview('${n.id}')"
+                                <button type="button" onclick="enterSharedPreview('${escapeHtml(n.id)}')"
                                     class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
                                     title="メンバー画面をプレビュー">
                                     <i data-lucide="eye" class="w-3 h-3"></i>
                                     確認
                                 </button>
-                                <button type="button" onclick="regenerateShareId('${n.id}')"
+                                <button type="button" onclick="regenerateShareId('${escapeHtml(n.id)}')"
                                     class="p-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 text-slate-400 hover:text-amber-600 transition-colors"
                                     title="URL識別子を再発行">
                                     <i data-lucide="refresh-cw" class="w-3 h-3"></i>
@@ -1990,7 +2421,27 @@
             openConfirmModal(
                 'ノートを削除',
                 `ノート「${note.name}」と中のデータをすべて削除しますか？この操作は取り消せません。`,
-                () => {
+                async () => {
+                    if (isCloudMode()) {
+                        isMutating = true;
+                        setSyncBadge('syncing', '削除中...');
+                        try {
+                            const res = await gasPost({
+                                action: 'deleteNote',
+                                adminKey: appData.adminKey,
+                                noteId
+                            });
+                            applyCloudResponse(res, false);
+                            restoreDraftIfPresent();
+                            showToast(`ノート「${note.name}」を削除しました`);
+                        } catch (err) {
+                            setSyncBadge('error');
+                            showToast(err.message || '削除に失敗しました', 'alert-circle', 'text-rose-400');
+                        } finally {
+                            isMutating = false;
+                        }
+                        return;
+                    }
                     appData.notes = appData.notes.filter(n => n.id !== noteId);
                     if (appData.activeNoteId === noteId) {
                         appData.activeNoteId = appData.notes[0].id;
@@ -2041,11 +2492,28 @@
             const file = e.target.files && e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = () => {
+            reader.onload = async () => {
                 try {
                     const parsed = JSON.parse(String(reader.result));
                     if (!Array.isArray(parsed.notes) || parsed.notes.length === 0) {
                         throw new Error('invalid');
+                    }
+                    if (isCloudMode()) {
+                        isMutating = true;
+                        setSyncBadge('syncing', '復元中...');
+                        try {
+                            const res = await gasPost({
+                                action: 'importAll',
+                                adminKey: appData.adminKey,
+                                notes: parsed.notes
+                            });
+                            applyCloudResponse(res, false);
+                            restoreDraftIfPresent();
+                            showToast('スプレッドシートへバックアップを復元しました');
+                        } finally {
+                            isMutating = false;
+                        }
+                        return;
                     }
                     appData = parsed;
                     state = getActiveNote();
@@ -2056,7 +2524,8 @@
                     restoreDraftIfPresent();
                     showToast('バックアップを復元しました');
                 } catch (err) {
-                    showToast('JSONファイルの形式が正しくありません', 'alert-circle', 'text-rose-400');
+                    setSyncBadge('error');
+                    showToast('JSONファイルの形式が正しくないか復元に失敗しました', 'alert-circle', 'text-rose-400');
                 }
             };
             reader.readAsText(file);
@@ -2110,6 +2579,12 @@
             if (roundingSurplus > 0) {
                 lines.push('');
                 lines.push(`※切り上げ差額 +¥${roundingSurplus.toLocaleString('ja-JP')} は立替側へ調整済み`);
+            }
+
+            if (isCloudMode() && state.shareId) {
+                lines.push('');
+                lines.push(`▼ 詳細・追記はこちら`);
+                lines.push(buildShareUrl(state));
             }
 
             const text = lines.join('\n');
@@ -2186,6 +2661,15 @@
         // イベントバインド＆初期化
         // ==========================================
         function bindEvents() {
+            // 手動同期ボタン＆タブ復帰時の自動同期
+            document.getElementById('syncStatusBtn').addEventListener('click', () => syncFromCloud(true));
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && isCloudMode()) {
+                    syncFromCloud(false);
+                }
+            });
+            document.getElementById('accessGateRetryBtn').addEventListener('click', () => window.location.reload());
+
             // ノート切替（管理者のみ表示）
             document.getElementById('noteSelector').addEventListener('change', (e) => {
                 switchNote(e.target.value);
@@ -2203,7 +2687,7 @@
                 document.getElementById('adminNewNoteName').focus();
             });
 
-            // 管理パネル開閉・管理者URLコピー＆再発行（パスキー不要）
+            // 管理パネル開閉・管理者URLコピー＆再発行
             document.getElementById('openAdminPanelBtn').addEventListener('click', openAdminPanel);
             document.getElementById('closeAdminPanelBtn').addEventListener('click', closeAdminPanel);
             document.getElementById('closeAdminPanelFooterBtn').addEventListener('click', closeAdminPanel);
@@ -2211,11 +2695,39 @@
             document.getElementById('regenerateAdminKeyBtn').addEventListener('click', regenerateAdminUrlKey);
 
             // 管理者パネル：新規ノート作成
-            document.getElementById('adminCreateNoteForm').addEventListener('submit', (e) => {
+            document.getElementById('adminCreateNoteForm').addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const input = document.getElementById('adminNewNoteName');
+                const btn = document.getElementById('adminCreateNoteBtn');
                 const name = input.value.trim();
-                if (!name) return;
+                if (!name || isMutating) return;
+
+                if (isCloudMode()) {
+                    isMutating = true;
+                    btn.disabled = true;
+                    setSyncBadge('syncing', '作成中...');
+                    try {
+                        const res = await gasPost({
+                            action: 'createNote',
+                            adminKey: appData.adminKey,
+                            name
+                        });
+                        input.value = '';
+                        if (res.createdNoteId) appData.activeNoteId = res.createdNoteId;
+                        applyCloudResponse(res, false);
+                        restoreDraftIfPresent();
+                        switchTab('members');
+                        showToast(`ノート「${name}」を作成しました`);
+                    } catch (err) {
+                        setSyncBadge('error');
+                        showToast(err.message || 'ノート作成に失敗しました', 'alert-circle', 'text-rose-400');
+                    } finally {
+                        btn.disabled = false;
+                        isMutating = false;
+                    }
+                    return;
+                }
+
                 const newNote = {
                     id: 'note_' + Date.now(),
                     shareId: generateShareId(),
@@ -2223,8 +2735,7 @@
                     createdAt: Date.now(),
                     activeTab: 'members',
                     members: [],
-                    expenses: [],
-                    draft: null
+                    expenses: []
                 };
                 appData.notes.push(newNote);
                 input.value = '';
@@ -2243,10 +2754,32 @@
                 openConfirmModal(
                     '現在のノートを初期化',
                     `ノート「${state.name}」のメンバー・支払い記録・下書きをすべて空に戻しますか？`,
-                    () => {
+                    async () => {
+                        if (isCloudMode()) {
+                            isMutating = true;
+                            setSyncBadge('syncing', '初期化中...');
+                            try {
+                                const res = await gasPost({
+                                    action: 'resetNote',
+                                    adminKey: appData.adminKey,
+                                    noteId: state.id
+                                });
+                                selectedTargetIds.clear();
+                                expandedMemberIds.clear();
+                                resetExpenseForm(true);
+                                applyCloudResponse(res, false);
+                                closeAdminPanel();
+                                showToast(`「${state.name}」を初期化しました`);
+                            } catch (err) {
+                                setSyncBadge('error');
+                                showToast(err.message || '初期化に失敗しました', 'alert-circle', 'text-rose-400');
+                            } finally {
+                                isMutating = false;
+                            }
+                            return;
+                        }
                         state.members = [];
                         state.expenses = [];
-                        state.draft = null;
                         selectedTargetIds.clear();
                         expandedMemberIds.clear();
                         resetExpenseForm(true);
@@ -2264,30 +2797,88 @@
                 btn.addEventListener('click', () => switchTab(btn.dataset.tab));
             });
 
-            // ノート名（イベント名）編集
+            // ノート名（イベント名）編集（クラウド時はデバウンス保存）
             document.getElementById('eventNameInput').addEventListener('input', (e) => {
-                state.name = e.target.value;
-                saveState();
+                const nextName = e.target.value;
+                state.name = nextName;
                 updateHeaderTitle();
                 renderNoteSelector();
+
+                if (!isCloudMode()) {
+                    saveState();
+                    return;
+                }
+
+                const savingBadge = document.getElementById('eventNameSavingBadge');
+                if (savingBadge) savingBadge.classList.remove('hidden');
+                if (renameDebounceTimer) clearTimeout(renameDebounceTimer);
+                renameDebounceTimer = setTimeout(async () => {
+                    const trimmed = nextName.trim() || '無題のノート';
+                    isMutating = true;
+                    setSyncBadge('syncing', '保存中...');
+                    try {
+                        const res = await gasPost({
+                            action: 'renameNote',
+                            adminKey: appData.adminKey,
+                            noteId: state.id,
+                            name: trimmed
+                        });
+                        applyCloudResponse(res, true);
+                    } catch (err) {
+                        setSyncBadge('error');
+                        showToast('ノート名の保存に失敗しました', 'alert-circle', 'text-rose-400');
+                    } finally {
+                        if (savingBadge) savingBadge.classList.add('hidden');
+                        isMutating = false;
+                    }
+                }, 800);
             });
 
             // メンバー追加
-            document.getElementById('addMemberForm').addEventListener('submit', (e) => {
+            document.getElementById('addMemberForm').addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const input = document.getElementById('newMemberName');
+                const btn = document.getElementById('addMemberBtn');
                 const name = input.value.trim();
-                if (!name) return;
+                if (!name || isMutating) return;
 
                 if (state.members.some(m => m.name === name)) {
                     showToast('同じ名前のメンバーがすでにいます', 'alert-circle', 'text-amber-400');
                     return;
                 }
 
-                const newId = 'm_' + Date.now();
-                const color = pickRandomColor(state.members);
-                state.members.push({ id: newId, name, color });
-                selectedTargetIds.add(newId);
+                const newMember = {
+                    id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    name,
+                    color: pickRandomColor(state.members)
+                };
+
+                if (isCloudMode()) {
+                    isMutating = true;
+                    btn.disabled = true;
+                    setSyncBadge('syncing', '追加中...');
+                    try {
+                        const res = await gasPost({
+                            action: 'addMember',
+                            ...buildAuthPayload(),
+                            member: newMember
+                        });
+                        selectedTargetIds.add(newMember.id);
+                        input.value = '';
+                        applyCloudResponse(res, true);
+                        showToast(`「${name}」を追加しました（過去の支払いには含まれていません）`);
+                    } catch (err) {
+                        setSyncBadge('error');
+                        showToast(err.message || 'メンバー追加に失敗しました', 'alert-circle', 'text-rose-400');
+                    } finally {
+                        btn.disabled = false;
+                        isMutating = false;
+                    }
+                    return;
+                }
+
+                state.members.push(newMember);
+                selectedTargetIds.add(newMember.id);
                 input.value = '';
                 saveState();
                 renderAll();
@@ -2349,8 +2940,10 @@
             });
 
             // 支払い登録・更新
-            document.getElementById('expenseForm').addEventListener('submit', (e) => {
+            document.getElementById('expenseForm').addEventListener('submit', async (e) => {
                 e.preventDefault();
+                if (isMutating) return;
+
                 const editingId = document.getElementById('editingExpenseId').value;
                 const date = document.getElementById('expenseDate').value || getTodayString();
                 const title = document.getElementById('expenseTitle').value.trim();
@@ -2376,6 +2969,51 @@
 
                 hideFormErrors();
 
+                const expensePayload = {
+                    id: editingId || ('e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+                    date,
+                    title,
+                    payerId,
+                    amount,
+                    participants,
+                    createdAt: Date.now()
+                };
+
+                if (isCloudMode()) {
+                    const submitBtn = document.getElementById('submitExpenseBtn');
+                    const submitText = document.getElementById('submitExpenseBtnText');
+                    const prevLabel = submitText.textContent;
+                    isMutating = true;
+                    submitBtn.disabled = true;
+                    submitText.textContent = '保存中...';
+                    setSyncBadge('syncing', '保存中...');
+                    try {
+                        const res = await gasPost({
+                            action: editingId ? 'updateExpense' : 'addExpense',
+                            ...buildAuthPayload(),
+                            expense: expensePayload
+                        });
+                        resetExpenseForm(true);
+                        applyCloudResponse(res, false);
+                        showToast(editingId ? '支払い記録を更新しました' : '支払いを記録しました');
+                    } catch (err) {
+                        // 失敗時は下書きを保持したままエラー表示して再試行可能に
+                        saveDraft();
+                        setSyncBadge('error', '保存失敗');
+                        showFormErrors([
+                            'スプレッドシートへの保存に失敗しました（通信状況を確認して再度お試しください）。',
+                            err.message || ''
+                        ].filter(Boolean));
+                    } finally {
+                        submitBtn.disabled = false;
+                        if (submitText.textContent === '保存中...') {
+                            submitText.textContent = prevLabel;
+                        }
+                        isMutating = false;
+                    }
+                    return;
+                }
+
                 if (editingId) {
                     const target = state.expenses.find(ex => ex.id === editingId);
                     if (target) {
@@ -2387,15 +3025,7 @@
                     }
                     showToast('支払い記録を更新しました');
                 } else {
-                    state.expenses.push({
-                        id: 'e_' + Date.now(),
-                        date,
-                        title,
-                        payerId,
-                        amount,
-                        participants,
-                        createdAt: Date.now()
-                    });
+                    state.expenses.push(expensePayload);
                     showToast('支払いを記録しました');
                 }
 
@@ -2417,28 +3047,108 @@
 
             // 確認モーダル
             document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
-            document.getElementById('confirmOkBtn').addEventListener('click', () => {
+            document.getElementById('confirmOkBtn').addEventListener('click', async () => {
                 const cb = confirmCallback;
                 closeConfirmModal();
-                if (typeof cb === 'function') cb();
+                if (typeof cb === 'function') await cb();
             });
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            // URLパラメータで「メンバー共有モード」と「管理者モード」を自動切り分け
-            const sharedFromUrl = parseSharedNoteFromCurrentUrl();
+        async function initApp() {
+            bindEvents();
+            const searchParams = new URLSearchParams(window.location.search || '');
+            const urlShareId = (searchParams.get('n') || '').trim();
+            const urlAdminKey = (searchParams.get('admin') || '').trim();
+
+            // ==========================================
+            // パターンA：Googleスプレッドシート連携モード（リアルタイム共有）
+            // ==========================================
+            if (isCloudMode()) {
+                if (urlShareId) {
+                    // メンバー共有URL（?n=xxxxxxxx）
+                    isSharedView = true;
+                    isAdminMode = false;
+                    isPreviewingShared = false;
+                    showInitialLoader(true);
+                    try {
+                        const data = await gasGet({ action: 'getSharedNote', shareId: urlShareId });
+                        sharedNoteState = normalizeNoteObject(data.note);
+                        state = sharedNoteState;
+                        selectedTargetIds = new Set(state.members.map(m => m.id));
+                        hideAccessGate();
+                        updateAdminUI();
+                        renderAll();
+                        restoreDraftIfPresent();
+                        switchTab(state.activeTab || 'expenses');
+                        setSyncBadge('ok', `同期済 ${formatTimeHHMM()}`);
+                        startCloudPolling();
+                    } catch (err) {
+                        showAccessGate(
+                            '精算ノートが見つかりません',
+                            err.message || '共有URLが正しくないか、URLが再発行・削除された可能性があります。管理者に最新の共有URLを確認してください。',
+                            'search-x',
+                            true
+                        );
+                    } finally {
+                        showInitialLoader(false);
+                    }
+                    return;
+                }
+
+                if (urlAdminKey) {
+                    // 管理者専用URL（?admin=adm_xxxxxxxxxx）
+                    isSharedView = false;
+                    isAdminMode = true;
+                    isPreviewingShared = false;
+                    appData.adminKey = urlAdminKey;
+                    showInitialLoader(true);
+                    try {
+                        const data = await gasGet({ action: 'getAdminData', adminKey: urlAdminKey });
+                        applyCloudResponse(data, false);
+                        document.getElementById('eventNameInput').value = state.name || '';
+                        hideAccessGate();
+                        updateAdminUI();
+                        restoreDraftIfPresent();
+                        switchTab(state.activeTab || 'expenses');
+                        startCloudPolling();
+                    } catch (err) {
+                        const isAuthErr = err.code === 'UNAUTHORIZED';
+                        showAccessGate(
+                            isAuthErr ? '管理者キーが一致しません' : 'スプレッドシートに接続できませんでした',
+                            isAuthErr
+                                ? 'URLの ?admin=... のキーがスプレッドシートの Config シートと一致しません。正しい管理者専用URLからアクセスしてください。'
+                                : (err.message || 'Apps Scriptのデプロイ設定（アクセスできるユーザー：全員）や通信状況を確認してください。'),
+                            isAuthErr ? 'shield-alert' : 'wifi-off',
+                            true
+                        );
+                    } finally {
+                        showInitialLoader(false);
+                    }
+                    return;
+                }
+
+                // URLパラメータなし（トップURL直アクセス）→ 保護のため案内画面を表示
+                showAccessGate(
+                    '専用URLからアクセスしてください',
+                    'この精算ノートはURLごとに権限を分けて管理されています。管理者専用URL、または共有されたノート専用URLから開いてください。',
+                    'lock',
+                    false
+                );
+                return;
+            }
+
+            // ==========================================
+            // パターンB：ブラウザ内保存モード（GAS_API_URL未設定時）
+            // ==========================================
+            const sharedFromUrl = parseSharedNoteFromCurrentUrlLocal();
             if (sharedFromUrl) {
-                // 共有URL（?n=...#s=...）でアクセスされた場合はメンバー専用ビュー
                 isSharedView = true;
                 isAdminMode = false;
                 isPreviewingShared = false;
                 sharedNoteState = sharedFromUrl;
             } else {
-                // 管理者URL（?admin=...）または初回起動時はパスキー不要で管理者モード
-                const searchParams = new URLSearchParams(window.location.search || '');
-                const urlAdminKey = searchParams.get('admin');
-                if (urlAdminKey && urlAdminKey.trim()) {
-                    appData.adminKey = urlAdminKey.trim();
+                if (urlAdminKey) {
+                    appData.adminKey = urlAdminKey;
                     saveState();
                 } else {
                     syncBrowserUrlToAdmin();
@@ -2451,12 +3161,14 @@
             state = getActiveNote();
             selectedTargetIds = new Set(state.members.map(m => m.id));
             document.getElementById('eventNameInput').value = state.name || '';
-            bindEvents();
+            hideAccessGate();
             updateAdminUI();
             renderAll();
             restoreDraftIfPresent();
             switchTab(state.activeTab || 'expenses');
-        });
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>
 </html>
