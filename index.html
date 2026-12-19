@@ -1,0 +1,2462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>立て替え精算ノート｜旅行・ホームパーティ割り勘システム</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fade-in {
+            animation: fadeIn 0.2s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* 数値入力のスピンボタン非表示 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- メンバー共有画面プレビュー中バナー（管理者がプレビューした時のみ表示） -->
+    <div id="previewModeBanner" class="hidden bg-indigo-950 text-white text-xs px-4 py-2 sticky top-0 z-40">
+        <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="px-1.5 py-0.5 rounded bg-indigo-500 text-[10px] font-bold shrink-0">共有画面プレビュー中</span>
+                <span id="previewUrlDisplay" class="text-[11px] text-indigo-200 truncate font-mono"></span>
+            </div>
+            <button type="button" id="exitPreviewBtn"
+                class="px-2.5 py-1 rounded-lg bg-white text-indigo-950 hover:bg-indigo-100 text-[11px] font-bold shrink-0 transition-colors">
+                管理者画面へ戻る
+            </button>
+        </div>
+    </div>
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <i data-lucide="wallet" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <h1 id="headerMainTitle" class="font-bold text-base text-slate-900 tracking-tight truncate">立て替え精算ノート</h1>
+                        <span id="sharedModeBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">共有中</span>
+                    </div>
+                    <p id="headerSubTitle" class="text-[11px] font-semibold text-slate-400 truncate leading-tight"></p>
+                </div>
+            </div>
+            <!-- 管理者コントロール（共有URLで開いた場合は完全に非表示） -->
+            <div id="adminControlsWrap" class="flex items-center gap-1.5 shrink-0">
+                <!-- 管理者パネルボタン（管理者URLでアクセス中のみ表示・パスキー不要） -->
+                <button type="button" id="openAdminPanelBtn"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition-colors">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-600"></i>
+                    管理パネル
+                </button>
+            </div>
+        </div>
+
+        <!-- ノート切替バー（管理者URLでのアクセス中のみ表示：他のメンバーには全ノートを見せない） -->
+        <div id="adminNoteBar" class="hidden max-w-2xl mx-auto px-4 pb-2 flex flex-wrap items-center gap-1.5">
+            <div class="relative flex-1 min-w-[160px]">
+                <i data-lucide="book-open" class="w-3.5 h-3.5 text-indigo-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <select id="noteSelector"
+                    class="w-full pl-8 pr-8 py-1.5 bg-amber-50/70 border border-amber-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all truncate">
+                    <!-- JSで描画 -->
+                </select>
+            </div>
+            <button type="button" id="quickShareUrlBtn"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition-colors shrink-0"
+                title="このノート専用の共有URLをコピー">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                共有URL
+            </button>
+            <button type="button" id="quickPreviewSharedBtn"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0"
+                title="メンバーにどう見えるか確認">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">メンバー視点</span>
+            </button>
+            <button type="button" id="quickNewNoteBtn"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors shrink-0">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">新規</span>
+            </button>
+        </div>
+
+        <!-- タブナビゲーション -->
+        <nav class="max-w-2xl mx-auto px-4 pb-2.5">
+            <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button type="button" data-tab="members"
+                    class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
+                    <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">1</span>
+                    <span>メンバー</span>
+                    <span id="tabBadgeMembers" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
+                </button>
+                <button type="button" data-tab="expenses"
+                    class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
+                    <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">2</span>
+                    <span>支払い記録</span>
+                    <span id="tabBadgeExpenses" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
+                </button>
+                <button type="button" data-tab="settlement"
+                    class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
+                    <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">3</span>
+                    <span>精算結果</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="max-w-2xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+
+        <!-- タブ1: メンバー管理 -->
+        <section id="tab-members" class="tab-panel hidden space-y-4 fade-in">
+            <!-- ノート名設定（共有URLで開いた場合は非表示） -->
+            <div id="eventNameCard" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <label for="eventNameInput" class="block text-xs font-bold text-slate-500 mb-1.5">現在のノート名（イベント名）</label>
+                <input type="text" id="eventNameInput" placeholder="例：冬の旅行、ホームパーティ"
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+            </div>
+
+            <!-- メンバー追加・一覧 -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+                <div class="flex items-center justify-between mb-1">
+                    <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                        <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                        参加メンバー
+                    </h2>
+                    <span id="memberCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">0人</span>
+                </div>
+                <p class="text-xs text-slate-500 mb-3">旅行やパーティに参加するメンバーを追加してください。</p>
+
+                <!-- 途中追加時の挙動の明記 -->
+                <div class="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2 leading-relaxed">
+                    <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+                    <span>※後からメンバーを追加しても、過去の支払いには自動で含まれません。含めたい場合は『支払い記録』の編集から対象に追加してください。</span>
+                </div>
+
+                <p class="text-[11px] text-slate-400 mb-3 flex items-center gap-1">
+                    <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+                    メンバーの色バッジをタップするとランダムで色を変更できます
+                </p>
+
+                <!-- メンバー追加フォーム -->
+                <form id="addMemberForm" class="flex gap-2 mb-4">
+                    <input type="text" id="newMemberName" placeholder="名前を入力（例：たろう）" autocomplete="off"
+                        class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                    <button type="submit"
+                        class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all shrink-0 flex items-center gap-1">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        追加
+                    </button>
+                </form>
+
+                <!-- メンバー一覧 -->
+                <div id="memberList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <!-- JSで描画 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- タブ2: 支払い記録 -->
+        <section id="tab-expenses" class="tab-panel hidden space-y-5 fade-in">
+            <!-- 支出入力フォーム -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 id="expenseFormTitle" class="font-bold text-slate-900 text-base flex items-center gap-2">
+                        <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
+                        支払いを記録する
+                    </h2>
+                    <button type="button" id="cancelEditBtn"
+                        class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
+                        編集をキャンセル
+                    </button>
+                </div>
+
+                <!-- 下書き復元通知バー -->
+                <div id="draftNoticeBar" class="hidden mb-3 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs flex items-center justify-between gap-2">
+                    <span class="flex items-center gap-1.5 font-medium">
+                        <i data-lucide="save" class="w-3.5 h-3.5 text-sky-600 shrink-0"></i>
+                        入力途中の下書きを自動保存・復元しています
+                    </span>
+                    <button type="button" id="discardDraftBtn"
+                        class="text-[11px] font-bold text-sky-700 hover:text-sky-900 underline shrink-0">
+                        クリア
+                    </button>
+                </div>
+
+                <!-- バリデーションエラー表示 -->
+                <div id="expenseFormErrors" class="hidden mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
+                    <p class="font-bold flex items-center gap-1.5">
+                        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+                        入力内容を確認してください（入力中のデータは保持されています）
+                    </p>
+                    <ul id="expenseFormErrorList" class="list-disc list-inside pl-1 space-y-0.5"></ul>
+                </div>
+
+                <form id="expenseForm" class="space-y-3.5" novalidate>
+                    <input type="hidden" id="editingExpenseId" value="">
+
+                    <!-- 1. 日付（後日入力を考慮して最上段） -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="expenseDate" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
+                            <input type="date" id="expenseDate"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                        </div>
+                        <div>
+                            <label for="payerDropdownBtn" class="block text-xs font-bold text-slate-600 mb-1">支払った人</label>
+                            <input type="hidden" id="expensePayer" value="">
+                            <div id="payerDropdownWrap" class="relative">
+                                <button type="button" id="payerDropdownBtn" aria-haspopup="listbox" aria-expanded="false"
+                                    class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                                    <span id="payerDropdownLabel" class="flex items-center gap-2 min-w-0 truncate">
+                                        <!-- JSで描画 -->
+                                    </span>
+                                    <i id="payerDropdownChevron" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-150"></i>
+                                </button>
+                                <div id="payerDropdownMenu" role="listbox"
+                                    class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 max-h-60 overflow-y-auto fade-in">
+                                    <!-- JSで描画 -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. 内容・金額 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="expenseTitle" class="block text-xs font-bold text-slate-600 mb-1">内容・品目</label>
+                            <input type="text" id="expenseTitle" placeholder="例：スーパー買い出し、高速代" autocomplete="off"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                        </div>
+                        <div>
+                            <label for="expenseAmount" class="block text-xs font-bold text-slate-600 mb-1">金額（円）</label>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">¥</span>
+                                <input type="number" id="expenseAmount" inputmode="numeric" min="1" step="1" placeholder="0"
+                                    class="w-full pl-8 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. 対象メンバー -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="text-xs font-bold text-slate-600">割り勘の対象メンバー</label>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" id="selectAllTargetsBtn"
+                                    class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors">
+                                    全員選択
+                                </button>
+                                <button type="button" id="clearAllTargetsBtn"
+                                    class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">
+                                    解除
+                                </button>
+                            </div>
+                        </div>
+                        <div id="targetMembersContainer" class="flex flex-wrap gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <!-- JSで描画 -->
+                        </div>
+                    </div>
+
+                    <!-- プレビュー＆登録ボタン -->
+                    <div class="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p id="formPerPersonPreview" class="text-xs font-semibold text-slate-500">
+                            1人あたり：—（1円単位切り上げ）
+                        </p>
+                        <button type="submit"
+                            class="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5">
+                            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                            <span id="submitExpenseBtnText">支払いを追加</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 支払い履歴一覧 -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between px-1">
+                    <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+                        <i data-lucide="list" class="w-4 h-4 text-slate-500"></i>
+                        記録された支払い
+                        <span id="expenseCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">0件</span>
+                    </h3>
+                    <p class="text-xs font-bold text-slate-600">
+                        合計 <span id="expenseTotalBadge" class="text-sm text-slate-900">¥0</span>
+                    </p>
+                </div>
+                <div id="expenseList" class="space-y-2.5">
+                    <!-- JSで描画 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- タブ3: 精算結果 -->
+        <section id="tab-settlement" class="tab-panel hidden space-y-5 fade-in">
+            <!-- サマリーカード -->
+            <div class="grid grid-cols-3 gap-2.5">
+                <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+                    <p class="text-[11px] font-bold text-slate-400 mb-1">支出合計</p>
+                    <p id="summaryTotalAmount" class="font-extrabold text-base sm:text-lg text-slate-900 truncate">¥0</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+                    <p class="text-[11px] font-bold text-slate-400 mb-1">支払い件数</p>
+                    <p id="summaryExpenseCount" class="font-extrabold text-base sm:text-lg text-slate-900">0件</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+                    <p class="text-[11px] font-bold text-slate-400 mb-1">切り上げ差額</p>
+                    <p id="summarySurplusAmount" class="font-extrabold text-base sm:text-lg text-emerald-600">+¥0</p>
+                </div>
+            </div>
+
+            <div id="surplusNoticeBox" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2 leading-relaxed">
+                <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                <span>各支払いを1円単位で切り上げ計算しているため、合計の切り上げ差額はそれぞれの立替者側へ自動的に調整されています。</span>
+            </div>
+
+            <!-- 精算プラン（誰が誰にいくら渡すか） -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                        <i data-lucide="arrow-left-right" class="w-4 h-4 text-emerald-600"></i>
+                        精算プラン（誰が誰に払うか）
+                    </h2>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">1円切り上げ固定</span>
+                </div>
+                <div id="transferList" class="space-y-2.5">
+                    <!-- JSで描画 -->
+                </div>
+            </div>
+
+            <!-- メンバー別 負担内訳詳細モード（アコーディオン） -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-600"></i>
+                            メンバー別・項目ごとの負担内訳
+                        </h2>
+                        <p class="text-[11px] text-slate-500 mt-0.5">各メンバーをタップすると「割った後の負担額」を項目別に確認できます</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" id="expandAllDetailsBtn"
+                            class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                            すべて開く
+                        </button>
+                        <button type="button" id="collapseAllDetailsBtn"
+                            class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                            すべて閉じる
+                        </button>
+                    </div>
+                </div>
+                <div id="memberBreakdownList" class="space-y-2.5">
+                    <!-- JSで描画 -->
+                </div>
+            </div>
+
+            <!-- LINEシェア機能 -->
+            <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                            <i data-lucide="share-2" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm">精算結果をLINE等でシェア</h3>
+                            <p class="text-[11px] text-slate-400">読みやすく整形してクリップボードへコピーします</p>
+                        </div>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" id="includeMemberTotalsCheckbox" checked
+                        class="w-4 h-4 rounded accent-emerald-500">
+                    <span>各自の負担合計もテキストに含める</span>
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" id="copyLineBtn"
+                        class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        精算テキストをコピー
+                    </button>
+                    <button type="button" id="copyCurrentShareUrlBtn"
+                        class="w-full py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
+                        <i data-lucide="link" class="w-4 h-4 text-emerald-400"></i>
+                        <span id="copyCurrentShareUrlText">このノートの共有URLコピー</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- フッター -->
+    <footer class="max-w-2xl w-full mx-auto px-4 py-6 text-center text-[11px] text-slate-400">
+        データはブラウザ内に自動保存されます｜1円単位切り上げ固定
+    </footer>
+
+    <!-- カスタム確認モーダル（alert/confirm代替） -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 fade-in">
+            <div class="flex items-center gap-2.5 mb-2">
+                <div class="w-8 h-8 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                </div>
+                <h3 id="confirmModalTitle" class="font-bold text-slate-900 text-sm">確認</h3>
+            </div>
+            <p id="confirmModalMessage" class="text-xs text-slate-600 leading-relaxed mb-5"></p>
+            <div class="flex items-center justify-end gap-2">
+                <button type="button" id="confirmCancelBtn"
+                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
+                    キャンセル
+                </button>
+                <button type="button" id="confirmOkBtn"
+                    class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors">
+                    実行する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理者パネルモーダル（URLで切り分け・パスキー不要） -->
+    <div id="adminPanelModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-lg w-full max-h-[88vh] flex flex-col fade-in">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-sm">管理者パネル</h3>
+                        <p class="text-[11px] text-slate-500">URLで切り分け（パスキー不要）｜全ノート管理</p>
+                    </div>
+                </div>
+                <button type="button" id="closeAdminPanelBtn" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-4 overflow-y-auto space-y-5 flex-1">
+                <!-- 管理者専用URL（ブックマーク用・メンバーには教えない） -->
+                <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                            <i data-lucide="key-round" class="w-3.5 h-3.5 text-amber-600"></i>
+                            管理者専用URL（自分用・ブックマーク推奨）
+                        </h4>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-900">パスキー不要</span>
+                    </div>
+                    <p class="text-[11px] text-amber-800/90 leading-relaxed">
+                        このURLから開くと全ノートを管理できます。メンバーへは下の「共有URL」だけを渡してください。
+                    </p>
+                    <div class="flex items-center gap-1.5">
+                        <code id="adminUrlDisplay" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200 text-[11px] font-mono text-slate-700 truncate"></code>
+                        <button type="button" id="copyAdminUrlBtn"
+                            class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors">
+                            <i data-lucide="copy" class="w-3 h-3"></i>
+                            コピー
+                        </button>
+                        <button type="button" id="regenerateAdminKeyBtn"
+                            class="p-1.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-200 text-amber-700 shrink-0 transition-colors"
+                            title="管理者URLキーを再発行">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ノート管理 -->
+                <div class="space-y-2.5">
+                    <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                        立て替え精算ノートの管理
+                    </h4>
+                    <form id="adminCreateNoteForm" class="flex gap-2">
+                        <input type="text" id="adminNewNoteName" placeholder="新しいノート名（例：夏フェス）"
+                            class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                        <button type="submit" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shrink-0">
+                            + 作成
+                        </button>
+                    </form>
+                    <div id="adminNoteList" class="space-y-2">
+                        <!-- JSで描画 -->
+                    </div>
+                </div>
+
+                <!-- エクスポート・インポート -->
+                <div class="space-y-2.5 pt-3 border-t border-slate-100">
+                    <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        データ出力・バックアップ
+                    </h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" id="exportCsvBtn"
+                            class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                            現在のノートをCSV出力
+                        </button>
+                        <button type="button" id="exportJsonBtn"
+                            class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                            <i data-lucide="file-json" class="w-4 h-4"></i>
+                            全データをJSON出力
+                        </button>
+                    </div>
+                    <label class="w-full py-2.5 px-3 rounded-xl border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        JSONバックアップを読み込む（復元）
+                        <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden">
+                    </label>
+                </div>
+
+                <!-- 現在のノートのリセット -->
+                <div class="space-y-2.5 pt-3 border-t border-slate-100">
+                    <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        危険な操作
+                    </h4>
+                    <button type="button" id="openResetModalBtn"
+                        class="w-full py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        現在のノートの支払い・メンバーを初期化
+                    </button>
+                </div>
+
+                <!-- URL切り分けに関する補足 -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed flex items-start gap-2">
+                    <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
+                    <span>URLで権限を切り分けています。管理者専用URL（<code class="font-mono text-slate-800">?admin=...</code>）では全ノートを閲覧・編集でき、各ノートの共有URL（<code class="font-mono text-slate-800">?n=...#s=...</code>）を開いたメンバーには、そのノート以外の情報や管理パネルは一切表示されません。</span>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-slate-200 shrink-0">
+                <button type="button" id="closeAdminPanelFooterBtn"
+                    class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg max-w-[90vw]">
+        <i id="toastIcon" data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+        <span id="toastMessage" class="truncate"></span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 定数・カラーパレット
+        // ==========================================
+        const APP_STORAGE_KEY = 'smart_tatekae_multi_v1';
+        const SHARED_NOTE_STORAGE_PREFIX = 'smart_tatekae_shared_v1_';
+
+        // 16色の視認性の高いメンバーカラーパレット
+        const MEMBER_COLORS = [
+            { id: 'indigo',  bg: '#4f46e5' },
+            { id: 'emerald', bg: '#059669' },
+            { id: 'amber',   bg: '#d97706' },
+            { id: 'rose',    bg: '#e11d48' },
+            { id: 'sky',     bg: '#0284c7' },
+            { id: 'violet',  bg: '#7c3aed' },
+            { id: 'teal',    bg: '#0d9488' },
+            { id: 'orange',  bg: '#ea580c' },
+            { id: 'pink',    bg: '#db2777' },
+            { id: 'cyan',    bg: '#0891b2' },
+            { id: 'lime',    bg: '#65a30d' },
+            { id: 'fuchsia', bg: '#c026d3' },
+            { id: 'blue',    bg: '#2563eb' },
+            { id: 'red',     bg: '#dc2626' },
+            { id: 'slate',   bg: '#475569' },
+            { id: 'yellow',  bg: '#ca8a04' }
+        ];
+
+        // ==========================================
+        // ユーティリティ関数
+        // ==========================================
+        function pickRandomColor(members, excludeColorHex = null) {
+            const used = new Set((members || []).map(m => m.color).filter(Boolean));
+            let candidates = MEMBER_COLORS.filter(c => !used.has(c.bg) && c.bg !== excludeColorHex);
+            if (candidates.length === 0) {
+                candidates = MEMBER_COLORS.filter(c => c.bg !== excludeColorHex);
+            }
+            const chosen = candidates[Math.floor(Math.random() * candidates.length)] || MEMBER_COLORS[0];
+            return chosen.bg;
+        }
+
+        function getTodayString() {
+            const d = new Date();
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function formatDateShort(dateStr) {
+            if (!dateStr) return '';
+            const parts = String(dateStr).split('-');
+            if (parts.length !== 3) return dateStr;
+            return `${Number(parts[1])}/${Number(parts[2])}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function refreshIcons() {
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        // ノート固有のランダムなURL識別子を生成（推測されにくい8文字）
+        function generateShareId() {
+            const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+            let result = '';
+            for (let i = 0; i < 8; i++) {
+                result += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return result;
+        }
+
+        // 管理者専用のランダムURLキーを生成（パスキー不要のURL切り分け用）
+        function generateAdminKey() {
+            const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+            let result = 'adm_';
+            for (let i = 0; i < 10; i++) {
+                result += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return result;
+        }
+
+        // 管理者専用URLを組み立てる
+        function buildAdminUrl() {
+            if (!appData.adminKey) {
+                appData.adminKey = generateAdminKey();
+                saveState();
+            }
+            const query = `?admin=${encodeURIComponent(appData.adminKey)}`;
+            try {
+                const proto = window.location.protocol;
+                if (proto === 'http:' || proto === 'https:' || proto === 'file:') {
+                    const base = window.location.href.split('?')[0].split('#')[0];
+                    return base + query;
+                }
+            } catch (e) {
+                // iframe等の特殊環境は下のフォールバックへ
+            }
+            return `https://warikan.app/note${query}`;
+        }
+
+        // アドレスバーを管理者URL（?admin=...）へ同期する（可能な環境のみ）
+        function syncBrowserUrlToAdmin() {
+            try {
+                if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                    const urlObj = new URL(buildAdminUrl());
+                    window.history.replaceState(null, '', urlObj.pathname + urlObj.search);
+                }
+            } catch (e) {
+                // iframe等で履歴変更不可の場合は無視
+            }
+        }
+
+        // ノート単体データをURLセーフなBase64文字列へ変換（他のノートは一切含めない）
+        function encodeNoteForShare(note) {
+            const compact = {
+                s: note.shareId || generateShareId(),
+                n: note.name || '立て替え精算ノート',
+                m: (note.members || []).map(m => [m.id, m.name, m.color || '#4f46e5']),
+                e: (note.expenses || []).map(ex => [
+                    ex.id,
+                    ex.date || getTodayString(),
+                    ex.title || '',
+                    ex.payerId,
+                    Number(ex.amount) || 0,
+                    Array.isArray(ex.participants) ? ex.participants : [],
+                    ex.createdAt || 0
+                ])
+            };
+            const json = JSON.stringify(compact);
+            const bytes = new TextEncoder().encode(json);
+            let binary = '';
+            bytes.forEach(b => { binary += String.fromCharCode(b); });
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        // URLハッシュからノート単体データを復元
+        function decodeNoteFromShare(encoded) {
+            try {
+                let b64 = String(encoded).replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const binary = atob(b64);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                const json = new TextDecoder().decode(bytes);
+                const compact = JSON.parse(json);
+                if (!compact || !Array.isArray(compact.m) || !Array.isArray(compact.e)) return null;
+                return {
+                    id: 'shared_' + (compact.s || 'note'),
+                    shareId: compact.s || generateShareId(),
+                    name: compact.n || '共有ノート',
+                    activeTab: 'expenses',
+                    members: compact.m.map(arr => ({
+                        id: arr[0],
+                        name: arr[1],
+                        color: arr[2] || '#4f46e5'
+                    })),
+                    expenses: compact.e.map((arr, idx) => ({
+                        id: arr[0] || ('e_' + idx),
+                        date: arr[1] || getTodayString(),
+                        title: arr[2] || '',
+                        payerId: arr[3],
+                        amount: Number(arr[4]) || 0,
+                        participants: Array.isArray(arr[5]) ? arr[5] : [],
+                        createdAt: arr[6] || (idx + 1)
+                    })),
+                    draft: null
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // ノート専用の共有URLを組み立てる
+        function buildShareUrl(note) {
+            if (!note.shareId) {
+                note.shareId = generateShareId();
+                saveState();
+            }
+            const payload = encodeNoteForShare(note);
+            const queryAndHash = `?n=${encodeURIComponent(note.shareId)}#s=${payload}`;
+            try {
+                const proto = window.location.protocol;
+                if (proto === 'http:' || proto === 'https:' || proto === 'file:') {
+                    const base = window.location.href.split('?')[0].split('#')[0];
+                    return base + queryAndHash;
+                }
+            } catch (e) {
+                // iframe等の特殊環境は下のフォールバックへ
+            }
+            return `https://warikan.app/note${queryAndHash}`;
+        }
+
+        // URLから共有モードを検出する
+        function parseSharedNoteFromCurrentUrl() {
+            try {
+                const hash = window.location.hash || '';
+                const searchParams = new URLSearchParams(window.location.search || '');
+                const noteKey = searchParams.get('n');
+
+                // #s=<encoded> がある場合は、その単一ノートを復元（他端末から開いた場合も動作）
+                const hashMatch = hash.match(/[#&]?s=([^&]+)/);
+                if (hashMatch && hashMatch[1]) {
+                    const decoded = decodeNoteFromShare(hashMatch[1]);
+                    if (decoded) {
+                        if (noteKey) decoded.shareId = noteKey;
+                        // メンバー側での下書きのみローカルキャッシュから復元
+                        try {
+                            const cachedRaw = localStorage.getItem(SHARED_NOTE_STORAGE_PREFIX + decoded.shareId);
+                            if (cachedRaw) {
+                                const cached = JSON.parse(cachedRaw);
+                                if (cached && cached.draft) decoded.draft = cached.draft;
+                            }
+                        } catch (e) {
+                            // 無視
+                        }
+                        return decoded;
+                    }
+                }
+
+                // ?n=<shareId> のみ指定されている場合は同一ブラウザ内の該当ノートを共有モードで開く
+                if (noteKey) {
+                    const matched = appData.notes.find(n => n.shareId === noteKey || n.id === noteKey);
+                    if (matched) {
+                        return JSON.parse(JSON.stringify(matched));
+                    }
+                }
+            } catch (e) {
+                // 無視
+            }
+            return null;
+        }
+
+        // ==========================================
+        // 初期データ・状態管理
+        // ==========================================
+        function createDefaultAppData() {
+            const today = getTodayString();
+            const note1 = {
+                id: 'note_winter_trip',
+                shareId: 'wt7k3m9p',
+                name: '冬の旅行',
+                createdAt: Date.now() - 86400000,
+                activeTab: 'expenses',
+                members: [
+                    { id: 'm1', name: 'やまね', color: '#4f46e5' },
+                    { id: 'm2', name: 'たかこ', color: '#e11d48' },
+                    { id: 'm3', name: 'みね',   color: '#059669' },
+                    { id: 'm4', name: 'りえ',   color: '#d97706' }
+                ],
+                expenses: [
+                    {
+                        id: 'e1',
+                        date: today,
+                        title: '食材買い出し',
+                        payerId: 'm1',
+                        amount: 8500,
+                        participants: ['m1', 'm2', 'm3', 'm4'],
+                        createdAt: 1
+                    },
+                    {
+                        id: 'e2',
+                        date: today,
+                        title: 'ワイン・お酒',
+                        payerId: 'm2',
+                        amount: 4200,
+                        participants: ['m1', 'm2', 'm3'],
+                        createdAt: 2
+                    },
+                    {
+                        id: 'e3',
+                        date: today,
+                        title: 'ピザ・オードブル',
+                        payerId: 'm3',
+                        amount: 3980,
+                        participants: ['m1', 'm2', 'm3', 'm4'],
+                        createdAt: 3
+                    }
+                ],
+                draft: null
+            };
+            const note2 = {
+                id: 'note_home_party',
+                shareId: 'hp4x8n2q',
+                name: 'ホームパーティ',
+                createdAt: Date.now(),
+                activeTab: 'members',
+                members: [],
+                expenses: [],
+                draft: null
+            };
+            return {
+                activeNoteId: note1.id,
+                adminKey: generateAdminKey(),
+                notes: [note1, note2]
+            };
+        }
+
+        function loadAppData() {
+            try {
+                const raw = localStorage.getItem(APP_STORAGE_KEY);
+                if (!raw) return createDefaultAppData();
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed.notes) || parsed.notes.length === 0) {
+                    return createDefaultAppData();
+                }
+                parsed.notes.forEach(note => {
+                    if (!note.shareId) note.shareId = generateShareId();
+                    if (!Array.isArray(note.members)) note.members = [];
+                    if (!Array.isArray(note.expenses)) note.expenses = [];
+                    note.members.forEach(m => {
+                        if (!m.color) m.color = pickRandomColor(note.members);
+                    });
+                    note.expenses = note.expenses.map((ex, idx) => ({
+                        id: ex.id || ('e_' + idx),
+                        date: ex.date || getTodayString(),
+                        title: ex.title || '',
+                        payerId: ex.payerId,
+                        amount: Number(ex.amount) || 0,
+                        participants: Array.isArray(ex.participants)
+                            ? ex.participants
+                            : (Array.isArray(ex.targetIds) ? ex.targetIds : []),
+                        createdAt: ex.createdAt || (idx + 1)
+                    }));
+                });
+                if (!parsed.adminKey) parsed.adminKey = generateAdminKey();
+                return parsed;
+            } catch (e) {
+                return createDefaultAppData();
+            }
+        }
+
+        let appData = loadAppData();
+        let isAdminMode = true;          // 管理者URL（または初期起動）による管理者モードか
+        let isSharedView = false;        // メンバー共有URL（?n=...）で開いている状態か
+        let isPreviewingShared = false;  // 管理者が「メンバー視点」プレビュー中か
+        let sharedNoteState = null;      // 共有モード専用の独立ステート（管理者の他ノートと完全分離）
+        let selectedTargetIds = new Set();
+        let expandedMemberIds = new Set();
+        let confirmCallback = null;
+        let toastTimer = null;
+
+        function getActiveNote() {
+            if (isSharedView && sharedNoteState) {
+                return sharedNoteState;
+            }
+            let note = appData.notes.find(n => n.id === appData.activeNoteId);
+            if (!note) {
+                note = appData.notes[0];
+                appData.activeNoteId = note.id;
+            }
+            return note;
+        }
+
+        let state = getActiveNote();
+
+        function saveState() {
+            try {
+                if (isSharedView && sharedNoteState) {
+                    // 共有モード時は管理者の全ノートデータを絶対に上書きせず、このノート専用キーへ保存
+                    localStorage.setItem(
+                        SHARED_NOTE_STORAGE_PREFIX + (sharedNoteState.shareId || 'default'),
+                        JSON.stringify(sharedNoteState)
+                    );
+                    return;
+                }
+                localStorage.setItem(APP_STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                // プライベートブラウジング等の制限時は無視
+            }
+        }
+
+        // ==========================================
+        // ヘッダー・ノート切替・タブ切替
+        // ==========================================
+        function updateHeaderTitle() {
+            const mainTitle = document.getElementById('headerMainTitle');
+            const subTitle = document.getElementById('headerSubTitle');
+            const sharedBadge = document.getElementById('sharedModeBadge');
+            const noteName = (state && state.name ? state.name.trim() : '') || '無題のノート';
+
+            if (isSharedView) {
+                if (mainTitle) mainTitle.textContent = noteName;
+                if (subTitle) subTitle.textContent = '共有中の立て替え精算ノート';
+                if (sharedBadge) sharedBadge.classList.remove('hidden');
+            } else {
+                if (mainTitle) mainTitle.textContent = '立て替え精算ノート';
+                if (subTitle) subTitle.textContent = noteName;
+                if (sharedBadge) sharedBadge.classList.add('hidden');
+            }
+        }
+
+        function renderNoteSelector() {
+            const selector = document.getElementById('noteSelector');
+            if (!selector) return;
+            selector.innerHTML = appData.notes.map(n => {
+                const count = (n.expenses || []).length;
+                const selected = n.id === appData.activeNoteId ? 'selected' : '';
+                return `<option value="${escapeHtml(n.id)}" ${selected}>${escapeHtml(n.name || '無題のノート')}（${count}件）</option>`;
+            }).join('');
+        }
+
+        function switchNote(noteId) {
+            const target = appData.notes.find(n => n.id === noteId);
+            if (!target) return;
+            appData.activeNoteId = target.id;
+            state = getActiveNote();
+            expandedMemberIds.clear();
+            const eventNameInput = document.getElementById('eventNameInput');
+            if (eventNameInput) eventNameInput.value = state.name || '';
+            hideFormErrors();
+            saveState();
+            updateAdminUI();
+            renderAll();
+            restoreDraftIfPresent();
+            switchTab(state.activeTab || 'expenses');
+        }
+
+        function switchTab(tabName) {
+            const validTabs = ['members', 'expenses', 'settlement'];
+            const nextTab = validTabs.includes(tabName) ? tabName : 'expenses';
+            state.activeTab = nextTab;
+            saveState();
+
+            document.querySelectorAll('.tab-panel').forEach(panel => {
+                panel.classList.toggle('hidden', panel.id !== `tab-${nextTab}`);
+            });
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const isActive = btn.dataset.tab === nextTab;
+                const step = btn.querySelector('.tab-step');
+                if (isActive) {
+                    btn.classList.add('bg-white', 'text-indigo-700', 'shadow-sm');
+                    btn.classList.remove('text-slate-500', 'hover:text-slate-800');
+                    if (step) {
+                        step.classList.add('bg-indigo-600', 'text-white');
+                        step.classList.remove('bg-slate-200', 'text-slate-600');
+                    }
+                } else {
+                    btn.classList.remove('bg-white', 'text-indigo-700', 'shadow-sm');
+                    btn.classList.add('text-slate-500', 'hover:text-slate-800');
+                    if (step) {
+                        step.classList.remove('bg-indigo-600', 'text-white');
+                        step.classList.add('bg-slate-200', 'text-slate-600');
+                    }
+                }
+            });
+
+            if (nextTab === 'settlement') {
+                renderSettlement();
+            }
+            refreshIcons();
+        }
+
+        // ==========================================
+        // フォーム下書き自動保存・エラー表示
+        // ==========================================
+        function showFormErrors(errors) {
+            const box = document.getElementById('expenseFormErrors');
+            const list = document.getElementById('expenseFormErrorList');
+            if (!box || !list) return;
+            list.innerHTML = errors.map(err => `<li>${escapeHtml(err)}</li>`).join('');
+            box.classList.remove('hidden');
+            box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            refreshIcons();
+        }
+
+        function hideFormErrors() {
+            const box = document.getElementById('expenseFormErrors');
+            if (box) box.classList.add('hidden');
+        }
+
+        function saveDraft() {
+            const editingId = document.getElementById('editingExpenseId').value;
+            const date = document.getElementById('expenseDate').value || getTodayString();
+            const title = document.getElementById('expenseTitle').value;
+            const payerId = document.getElementById('expensePayer').value;
+            const amount = document.getElementById('expenseAmount').value;
+            const participants = Array.from(selectedTargetIds);
+
+            const hasContent = Boolean(editingId || title.trim() || String(amount).trim());
+            const noticeBar = document.getElementById('draftNoticeBar');
+
+            if (hasContent) {
+                state.draft = { editingId, date, title, payerId, amount, participants };
+                if (noticeBar) noticeBar.classList.remove('hidden');
+            } else {
+                state.draft = null;
+                if (noticeBar) noticeBar.classList.add('hidden');
+            }
+            saveState();
+        }
+
+        function restoreDraftIfPresent() {
+            const draft = state.draft;
+            const noticeBar = document.getElementById('draftNoticeBar');
+            const cancelEditBtn = document.getElementById('cancelEditBtn');
+            const formTitle = document.getElementById('expenseFormTitle');
+            const submitText = document.getElementById('submitExpenseBtnText');
+
+            if (draft && typeof draft === 'object') {
+                document.getElementById('editingExpenseId').value = draft.editingId || '';
+                document.getElementById('expenseDate').value = draft.date || getTodayString();
+                document.getElementById('expenseTitle').value = draft.title || '';
+                document.getElementById('expenseAmount').value = draft.amount || '';
+
+                renderExpenseFormSelects();
+                if (draft.payerId && state.members.some(m => m.id === draft.payerId)) {
+                    setExpensePayer(draft.payerId, false);
+                }
+
+                const validParticipants = Array.isArray(draft.participants)
+                    ? draft.participants.filter(id => state.members.some(m => m.id === id))
+                    : state.members.map(m => m.id);
+                selectedTargetIds = new Set(validParticipants);
+
+                if (draft.editingId) {
+                    formTitle.innerHTML = '<i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i> 支払い記録を編集';
+                    submitText.textContent = '変更を保存';
+                    cancelEditBtn.classList.remove('hidden');
+                } else {
+                    formTitle.innerHTML = '<i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i> 支払いを記録する';
+                    submitText.textContent = '支払いを追加';
+                    cancelEditBtn.classList.add('hidden');
+                }
+                if (noticeBar) noticeBar.classList.remove('hidden');
+            } else {
+                resetExpenseForm(false);
+                if (noticeBar) noticeBar.classList.add('hidden');
+            }
+
+            renderTargetCheckboxes();
+            updateFormPreview();
+            refreshIcons();
+        }
+
+        function resetExpenseForm(clearSavedDraft = false) {
+            document.getElementById('editingExpenseId').value = '';
+            document.getElementById('expenseDate').value = getTodayString();
+            document.getElementById('expenseTitle').value = '';
+            document.getElementById('expenseAmount').value = '';
+            selectedTargetIds = new Set(state.members.map(m => m.id));
+
+            document.getElementById('expenseFormTitle').innerHTML = '<i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i> 支払いを記録する';
+            document.getElementById('submitExpenseBtnText').textContent = '支払いを追加';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            hideFormErrors();
+
+            if (clearSavedDraft) {
+                state.draft = null;
+                document.getElementById('draftNoticeBar').classList.add('hidden');
+                saveState();
+            }
+
+            renderExpenseFormSelects();
+            renderTargetCheckboxes();
+            updateFormPreview();
+            refreshIcons();
+        }
+
+        // ==========================================
+        // メンバー描画・操作
+        // ==========================================
+        function renderMembers() {
+            const list = document.getElementById('memberList');
+            const countBadge = document.getElementById('memberCountBadge');
+            const tabBadge = document.getElementById('tabBadgeMembers');
+            if (!list) return;
+
+            const count = state.members.length;
+            if (countBadge) countBadge.textContent = `${count}人`;
+            if (tabBadge) tabBadge.textContent = String(count);
+
+            if (count === 0) {
+                list.innerHTML = `
+                    <div class="col-span-full py-8 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
+                        まだメンバーが登録されていません。<br>上の入力欄から参加メンバーを追加してください。
+                    </div>
+                `;
+                return;
+            }
+
+            list.innerHTML = state.members.map(m => {
+                const color = m.color || '#4f46e5';
+                const initial = (m.name || '?').slice(0, 1);
+                return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <button type="button" onclick="randomizeMemberColor('${escapeHtml(m.id)}')"
+                                style="background-color: ${escapeHtml(color)}"
+                                class="w-8 h-8 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs hover:scale-105 active:scale-95 transition-transform"
+                                title="タップしてランダムに色を変更">
+                                ${escapeHtml(initial)}
+                            </button>
+                            <span class="font-bold text-sm text-slate-800 truncate">${escapeHtml(m.name)}</span>
+                        </div>
+                        <button type="button" onclick="deleteMember('${escapeHtml(m.id)}')"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                            title="メンバーを削除">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+            refreshIcons();
+        }
+
+        function randomizeMemberColor(memberId) {
+            const member = state.members.find(m => m.id === memberId);
+            if (!member) return;
+            member.color = pickRandomColor(state.members, member.color);
+            saveState();
+            renderAll();
+            showToast(`「${member.name}」のカラーを変更しました`, 'palette', 'text-indigo-300');
+        }
+
+        function deleteMember(memberId) {
+            const member = state.members.find(m => m.id === memberId);
+            if (!member) return;
+
+            const usedInExpense = state.expenses.some(
+                ex => ex.payerId === memberId || (Array.isArray(ex.participants) && ex.participants.includes(memberId))
+            );
+            if (usedInExpense) {
+                showToast(`「${member.name}」は支払い記録で使用中のため削除できません`, 'alert-circle', 'text-amber-400');
+                return;
+            }
+
+            openConfirmModal(
+                'メンバーを削除',
+                `メンバー「${member.name}」を削除しますか？`,
+                () => {
+                    state.members = state.members.filter(m => m.id !== memberId);
+                    selectedTargetIds.delete(memberId);
+                    expandedMemberIds.delete(memberId);
+                    saveState();
+                    renderAll();
+                    showToast(`「${member.name}」を削除しました`);
+                }
+            );
+        }
+
+        // ==========================================
+        // 支払いフォーム・履歴一覧
+        // ==========================================
+        function closePayerDropdown() {
+            const menu = document.getElementById('payerDropdownMenu');
+            const btn = document.getElementById('payerDropdownBtn');
+            const chevron = document.getElementById('payerDropdownChevron');
+            if (menu) menu.classList.add('hidden');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+            if (chevron) chevron.classList.remove('rotate-180');
+        }
+
+        function togglePayerDropdown() {
+            if (state.members.length === 0) return;
+            const menu = document.getElementById('payerDropdownMenu');
+            const btn = document.getElementById('payerDropdownBtn');
+            const chevron = document.getElementById('payerDropdownChevron');
+            if (!menu || !btn) return;
+            const willOpen = menu.classList.contains('hidden');
+            menu.classList.toggle('hidden', !willOpen);
+            btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (chevron) chevron.classList.toggle('rotate-180', willOpen);
+        }
+
+        function setExpensePayer(memberId, shouldSaveDraft = true) {
+            const payerInput = document.getElementById('expensePayer');
+            if (!payerInput) return;
+            payerInput.value = memberId || '';
+            updatePayerDropdownUI();
+            closePayerDropdown();
+            if (shouldSaveDraft) {
+                updateFormPreview();
+                saveDraft();
+            }
+        }
+
+        function updatePayerDropdownUI() {
+            const payerInput = document.getElementById('expensePayer');
+            const btn = document.getElementById('payerDropdownBtn');
+            const label = document.getElementById('payerDropdownLabel');
+            const chevron = document.getElementById('payerDropdownChevron');
+            const menu = document.getElementById('payerDropdownMenu');
+            if (!payerInput || !btn || !label || !menu) return;
+
+            if (state.members.length === 0) {
+                payerInput.value = '';
+                btn.disabled = true;
+                btn.removeAttribute('style');
+                btn.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-sm font-bold flex items-center justify-between gap-2 cursor-not-allowed transition-all';
+                label.innerHTML = '<span class="truncate">先にメンバーを追加してください</span>';
+                if (chevron) chevron.className = 'w-4 h-4 shrink-0 text-slate-400 transition-transform duration-150';
+                menu.innerHTML = '';
+                closePayerDropdown();
+                return;
+            }
+
+            let selected = state.members.find(m => m.id === payerInput.value);
+            if (!selected) {
+                selected = state.members[0];
+                payerInput.value = selected.id;
+            }
+
+            const selectedColor = selected.color || '#4f46e5';
+            btn.disabled = false;
+            btn.style.backgroundColor = selectedColor;
+            btn.style.borderColor = selectedColor;
+            btn.style.color = '#ffffff';
+            btn.className = 'w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 shadow-xs hover:opacity-95 active:scale-[0.99] transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
+            label.innerHTML = `
+                <span class="w-2.5 h-2.5 rounded-full bg-white/90 shrink-0"></span>
+                <span class="truncate">${escapeHtml(selected.name)}</span>
+            `;
+            if (chevron) {
+                const isOpen = !menu.classList.contains('hidden');
+                chevron.className = `w-4 h-4 shrink-0 text-white/90 transition-transform duration-150${isOpen ? ' rotate-180' : ''}`;
+            }
+
+            menu.innerHTML = state.members.map(m => {
+                const isSelected = m.id === selected.id;
+                const color = m.color || '#4f46e5';
+                const tintBg = (color.startsWith('#') && color.length === 7) ? `${color}14` : '#f8fafc';
+                const initial = (m.name || '?').slice(0, 1);
+                return `
+                    <button type="button" role="option" aria-selected="${isSelected ? 'true' : 'false'}"
+                        onclick="setExpensePayer('${escapeHtml(m.id)}', true)"
+                        style="${isSelected ? `background-color: ${escapeHtml(tintBg)};` : ''}"
+                        class="w-full px-3 py-2 text-left text-sm font-bold flex items-center justify-between gap-2 transition-colors ${isSelected ? 'text-slate-900' : 'text-slate-700 hover:bg-slate-50'}">
+                        <span class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0"
+                                style="background-color: ${escapeHtml(color)}">
+                                ${escapeHtml(initial)}
+                            </span>
+                            <span class="truncate">${escapeHtml(m.name)}</span>
+                        </span>
+                        ${isSelected ? `<i data-lucide="check" class="w-4 h-4 shrink-0" style="color: ${escapeHtml(color)}"></i>` : ''}
+                    </button>
+                `;
+            }).join('');
+            refreshIcons();
+        }
+
+        function renderExpenseFormSelects() {
+            updatePayerDropdownUI();
+        }
+
+        function renderTargetCheckboxes() {
+            const container = document.getElementById('targetMembersContainer');
+            if (!container) return;
+
+            if (state.members.length === 0) {
+                container.innerHTML = '<span class="text-xs text-slate-400">メンバータブでメンバーを追加すると選択できます</span>';
+                return;
+            }
+
+            container.innerHTML = state.members.map(m => {
+                const isSelected = selectedTargetIds.has(m.id);
+                const color = m.color || '#4f46e5';
+                const btnStyle = isSelected
+                    ? `background-color: ${escapeHtml(color)}; border-color: ${escapeHtml(color)}; color: #ffffff;`
+                    : '';
+                const btnClass = isSelected
+                    ? 'shadow-xs'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100';
+                return `
+                    <button type="button" onclick="toggleTargetMember('${escapeHtml(m.id)}')"
+                        style="${btnStyle}"
+                        class="px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${btnClass}">
+                        <span class="w-2 h-2 rounded-full ${isSelected ? 'bg-white' : ''}" style="${isSelected ? '' : `background-color: ${escapeHtml(color)}`}"></span>
+                        <span>${escapeHtml(m.name)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function toggleTargetMember(memberId) {
+            if (selectedTargetIds.has(memberId)) {
+                selectedTargetIds.delete(memberId);
+            } else {
+                selectedTargetIds.add(memberId);
+            }
+            renderTargetCheckboxes();
+            updateFormPreview();
+            saveDraft();
+        }
+
+        function updateFormPreview() {
+            const previewEl = document.getElementById('formPerPersonPreview');
+            if (!previewEl) return;
+            const amount = Math.floor(Number(document.getElementById('expenseAmount').value));
+            const validCount = Array.from(selectedTargetIds).filter(id =>
+                state.members.some(m => m.id === id)
+            ).length;
+
+            if (Number.isFinite(amount) && amount > 0 && validCount > 0) {
+                const perPerson = Math.ceil(amount / validCount);
+                previewEl.innerHTML = `1人あたり：<span class="text-indigo-700 font-extrabold">¥${perPerson.toLocaleString('ja-JP')}</span>（${validCount}人・1円単位切り上げ）`;
+            } else {
+                previewEl.textContent = '1人あたり：—（1円単位切り上げ）';
+            }
+        }
+
+        function renderExpenseList() {
+            const list = document.getElementById('expenseList');
+            const countBadge = document.getElementById('expenseCountBadge');
+            const tabBadge = document.getElementById('tabBadgeExpenses');
+            const totalBadge = document.getElementById('expenseTotalBadge');
+            if (!list) return;
+
+            const total = state.expenses.reduce((sum, ex) => sum + (Number(ex.amount) || 0), 0);
+            if (countBadge) countBadge.textContent = `${state.expenses.length}件`;
+            if (tabBadge) tabBadge.textContent = String(state.expenses.length);
+            if (totalBadge) totalBadge.textContent = `¥${total.toLocaleString('ja-JP')}`;
+
+            if (state.expenses.length === 0) {
+                list.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-dashed border-slate-200 py-10 px-4 text-center text-xs text-slate-400">
+                        まだ支払い記録がありません。<br>上のフォームから立て替えた支払いを追加してください。
+                    </div>
+                `;
+                return;
+            }
+
+            const memberMap = new Map(state.members.map(m => [m.id, m]));
+            const sorted = [...state.expenses].sort((a, b) => {
+                const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+                if (dateCmp !== 0) return dateCmp;
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+
+            list.innerHTML = sorted.map(ex => {
+                const payer = memberMap.get(ex.payerId) || { name: '不明', color: '#94a3b8' };
+                const validTargets = (ex.participants || []).map(id => memberMap.get(id)).filter(Boolean);
+                const count = validTargets.length;
+                const perPerson = count > 0 ? Math.ceil((Number(ex.amount) || 0) / count) : 0;
+
+                const targetPills = validTargets.map(m => `
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                        <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${escapeHtml(m.color || '#4f46e5')}"></span>
+                        ${escapeHtml(m.name)}
+                    </span>
+                `).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(formatDateShort(ex.date))}</span>
+                                    <h4 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(ex.title)}</h4>
+                                </div>
+                                <div class="flex items-center gap-1.5 text-xs text-slate-500">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-[11px] font-bold"
+                                        style="background-color: ${escapeHtml(payer.color || '#4f46e5')}">
+                                        ${escapeHtml(payer.name)}
+                                    </span>
+                                    <span>が立替</span>
+                                </div>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <p class="font-extrabold text-base text-slate-900">¥${(Number(ex.amount) || 0).toLocaleString('ja-JP')}</p>
+                                <p class="text-[11px] font-bold text-indigo-600">1人 ¥${perPerson.toLocaleString('ja-JP')}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <div class="flex flex-wrap items-center gap-1 min-w-0">
+                                <span class="text-[10px] font-bold text-slate-400 mr-0.5">対象(${count}):</span>
+                                ${targetPills || '<span class="text-[11px] text-rose-500">対象なし</span>'}
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="startEditExpense('${escapeHtml(ex.id)}')"
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                                    title="編集">
+                                    <i data-lucide="edit-2" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteExpense('${escapeHtml(ex.id)}')"
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                    title="削除">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            refreshIcons();
+        }
+
+        function startEditExpense(expenseId) {
+            const ex = state.expenses.find(item => item.id === expenseId);
+            if (!ex) return;
+
+            document.getElementById('editingExpenseId').value = ex.id;
+            document.getElementById('expenseDate').value = ex.date || getTodayString();
+            document.getElementById('expenseTitle').value = ex.title || '';
+            document.getElementById('expenseAmount').value = ex.amount || '';
+            renderExpenseFormSelects();
+            if (state.members.some(m => m.id === ex.payerId)) {
+                setExpensePayer(ex.payerId, false);
+            }
+            selectedTargetIds = new Set((ex.participants || []).filter(id =>
+                state.members.some(m => m.id === id)
+            ));
+
+            document.getElementById('expenseFormTitle').innerHTML = '<i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i> 支払い記録を編集';
+            document.getElementById('submitExpenseBtnText').textContent = '変更を保存';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+            hideFormErrors();
+            renderTargetCheckboxes();
+            updateFormPreview();
+            saveDraft();
+            refreshIcons();
+
+            document.getElementById('expenseForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function deleteExpense(expenseId) {
+            const ex = state.expenses.find(item => item.id === expenseId);
+            if (!ex) return;
+            openConfirmModal(
+                '支払い記録を削除',
+                `「${ex.title}（¥${(Number(ex.amount) || 0).toLocaleString('ja-JP')}）」を削除しますか？`,
+                () => {
+                    state.expenses = state.expenses.filter(item => item.id !== expenseId);
+                    if (document.getElementById('editingExpenseId').value === expenseId) {
+                        resetExpenseForm(true);
+                    }
+                    saveState();
+                    renderAll();
+                    showToast('支払い記録を削除しました');
+                }
+            );
+        }
+
+        // ==========================================
+        // 精算計算（1円単位切り上げ固定）＆描画
+        // ==========================================
+        function calculateSettlement() {
+            const memberMap = new Map();
+            state.members.forEach(m => {
+                memberMap.set(m.id, {
+                    id: m.id,
+                    name: m.name,
+                    color: m.color || '#4f46e5',
+                    paid: 0,
+                    credited: 0,
+                    owed: 0,
+                    net: 0,
+                    items: []
+                });
+            });
+
+            let actualTotal = 0;
+            let roundingSurplus = 0;
+
+            const sortedExpenses = [...state.expenses].sort((a, b) => {
+                const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+                if (dateCmp !== 0) return dateCmp;
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+
+            sortedExpenses.forEach(ex => {
+                const amount = Math.floor(Number(ex.amount) || 0);
+                const validIds = (ex.participants || []).filter(id => memberMap.has(id));
+                const payer = memberMap.get(ex.payerId);
+                if (amount <= 0 || validIds.length === 0 || !payer) return;
+
+                actualTotal += amount;
+                const perPerson = Math.ceil(amount / validIds.length);
+                const totalOwedForExpense = perPerson * validIds.length;
+                const surplus = totalOwedForExpense - amount;
+                roundingSurplus += surplus;
+
+                payer.paid += amount;
+                payer.credited += totalOwedForExpense;
+
+                validIds.forEach(id => {
+                    const m = memberMap.get(id);
+                    m.owed += perPerson;
+                    m.items.push({
+                        id: ex.id,
+                        date: ex.date || '',
+                        title: ex.title || '',
+                        totalAmount: amount,
+                        participantCount: validIds.length,
+                        share: perPerson,
+                        payerName: payer.name,
+                        payerColor: payer.color
+                    });
+                });
+            });
+
+            const balances = Array.from(memberMap.values()).map(m => ({
+                ...m,
+                net: m.credited - m.owed
+            }));
+
+            // 最小送金回数に近い形で精算ルートを算出（グリーディ法）
+            const creditors = balances
+                .filter(b => b.net > 0)
+                .map(b => ({ ...b, remaining: b.net }))
+                .sort((a, b) => b.remaining - a.remaining);
+
+            const debtors = balances
+                .filter(b => b.net < 0)
+                .map(b => ({ ...b, remaining: -b.net }))
+                .sort((a, b) => b.remaining - a.remaining);
+
+            const transfers = [];
+            let i = 0;
+            let j = 0;
+            while (i < debtors.length && j < creditors.length) {
+                const debtor = debtors[i];
+                const creditor = creditors[j];
+                const amount = Math.min(debtor.remaining, creditor.remaining);
+                if (amount > 0) {
+                    transfers.push({
+                        fromId: debtor.id,
+                        fromName: debtor.name,
+                        fromColor: debtor.color,
+                        toId: creditor.id,
+                        toName: creditor.name,
+                        toColor: creditor.color,
+                        amount
+                    });
+                }
+                debtor.remaining -= amount;
+                creditor.remaining -= amount;
+                if (debtor.remaining === 0) i++;
+                if (creditor.remaining === 0) j++;
+            }
+
+            return { actualTotal, roundingSurplus, balances, transfers };
+        }
+
+        function renderSettlement() {
+            const { actualTotal, roundingSurplus, balances, transfers } = calculateSettlement();
+
+            document.getElementById('summaryTotalAmount').textContent = `¥${actualTotal.toLocaleString('ja-JP')}`;
+            document.getElementById('summaryExpenseCount').textContent = `${state.expenses.length}件`;
+            document.getElementById('summarySurplusAmount').textContent = `+¥${roundingSurplus.toLocaleString('ja-JP')}`;
+
+            const surplusBox = document.getElementById('surplusNoticeBox');
+            if (surplusBox) {
+                surplusBox.classList.toggle('hidden', roundingSurplus <= 0);
+            }
+
+            // 精算プラン一覧
+            const transferList = document.getElementById('transferList');
+            if (transfers.length === 0) {
+                transferList.innerHTML = `
+                    <div class="py-6 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
+                        ${state.expenses.length === 0 ? '支払い記録を追加すると精算プランが表示されます。' : '精算の必要はありません（全員の収支が一致しています）。'}
+                    </div>
+                `;
+            } else {
+                transferList.innerHTML = transfers.map(t => `
+                    <div class="flex items-center justify-between gap-2 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                        <div class="flex items-center flex-wrap gap-2 min-w-0">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-white text-xs font-bold"
+                                style="background-color: ${escapeHtml(t.fromColor)}">
+                                ${escapeHtml(t.fromName)}
+                            </span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-white text-xs font-bold"
+                                style="background-color: ${escapeHtml(t.toColor)}">
+                                ${escapeHtml(t.toName)}
+                            </span>
+                        </div>
+                        <span class="font-extrabold text-base text-emerald-800 shrink-0">¥${t.amount.toLocaleString('ja-JP')}</span>
+                    </div>
+                `).join('');
+            }
+
+            // メンバー別・項目ごとの負担内訳（アコーディオン）
+            const breakdownList = document.getElementById('memberBreakdownList');
+            if (balances.length === 0) {
+                breakdownList.innerHTML = `
+                    <div class="py-6 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
+                        メンバーが登録されていません。
+                    </div>
+                `;
+            } else {
+                breakdownList.innerHTML = balances.map(m => {
+                    const isOpen = expandedMemberIds.has(m.id);
+                    const netLabel = m.net > 0
+                        ? `<span class="text-emerald-700 font-bold">受取 +¥${m.net.toLocaleString('ja-JP')}</span>`
+                        : (m.net < 0
+                            ? `<span class="text-rose-600 font-bold">支払 -¥${Math.abs(m.net).toLocaleString('ja-JP')}</span>`
+                            : '<span class="text-slate-400 font-bold">精算なし ±¥0</span>');
+
+                    const itemsHtml = m.items.length === 0
+                        ? '<p class="text-xs text-slate-400 py-2 text-center">対象となっている支払いはありません</p>'
+                        : m.items.map(it => `
+                            <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-b-0 text-xs">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">${escapeHtml(formatDateShort(it.date))}</span>
+                                        <span class="font-bold text-slate-800 truncate">${escapeHtml(it.title)}</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">
+                                        計 ¥${it.totalAmount.toLocaleString('ja-JP')} ÷ ${it.participantCount}人（立替: ${escapeHtml(it.payerName)}）
+                                    </p>
+                                </div>
+                                <span class="font-extrabold text-slate-900 shrink-0">¥${it.share.toLocaleString('ja-JP')}</span>
+                            </div>
+                        `).join('');
+
+                    return `
+                        <div class="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                            <button type="button" onclick="toggleMemberAccordion('${escapeHtml(m.id)}')"
+                                class="w-full p-3.5 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors text-left">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
+                                        style="background-color: ${escapeHtml(m.color)}">
+                                        ${escapeHtml((m.name || '?').slice(0, 1))}
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-sm text-slate-900 truncate">${escapeHtml(m.name)}</p>
+                                        <p class="text-[11px] text-slate-500">立替 ¥${m.paid.toLocaleString('ja-JP')} ｜ ${netLabel}</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <div class="text-right">
+                                        <p class="text-[10px] font-bold text-slate-400">負担合計</p>
+                                        <p class="font-extrabold text-sm text-indigo-700">¥${m.owed.toLocaleString('ja-JP')}</p>
+                                    </div>
+                                    <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
+                                </div>
+                            </button>
+                            ${isOpen ? `
+                                <div class="px-3.5 pb-3 pt-1 bg-slate-50/70 border-t border-slate-100">
+                                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">割った後の負担内訳（${m.items.length}件）</p>
+                                    <div>${itemsHtml}</div>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('');
+            }
+            refreshIcons();
+        }
+
+        function toggleMemberAccordion(memberId) {
+            if (expandedMemberIds.has(memberId)) {
+                expandedMemberIds.delete(memberId);
+            } else {
+                expandedMemberIds.add(memberId);
+            }
+            renderSettlement();
+        }
+
+        function renderAll() {
+            updateHeaderTitle();
+            renderNoteSelector();
+            renderMembers();
+            renderExpenseFormSelects();
+            renderTargetCheckboxes();
+            updateFormPreview();
+            renderExpenseList();
+            renderSettlement();
+            refreshIcons();
+        }
+
+        // ==========================================
+        // 管理者モード・パネル・共有ビュー切替（URLベース）
+        // ==========================================
+        function updateAdminUI() {
+            const controlsWrap = document.getElementById('adminControlsWrap');
+            const noteBar = document.getElementById('adminNoteBar');
+            const eventNameCard = document.getElementById('eventNameCard');
+            const previewBanner = document.getElementById('previewModeBanner');
+            const shareUrlBtnText = document.getElementById('copyCurrentShareUrlText');
+
+            if (isSharedView || !isAdminMode) {
+                // 共有URLビュー：管理パネルボタン・全ノート切替バー・ノート名編集を完全に隠す
+                controlsWrap.classList.add('hidden');
+                noteBar.classList.add('hidden');
+                eventNameCard.classList.add('hidden');
+                if (shareUrlBtnText) shareUrlBtnText.textContent = '最新状態の共有URLコピー';
+                if (isPreviewingShared) {
+                    previewBanner.classList.remove('hidden');
+                } else {
+                    previewBanner.classList.add('hidden');
+                }
+            } else {
+                // 管理者URLビュー：パスキー無しで即座に全ノート切替バー・管理パネルを表示
+                controlsWrap.classList.remove('hidden');
+                noteBar.classList.remove('hidden');
+                eventNameCard.classList.remove('hidden');
+                previewBanner.classList.add('hidden');
+                if (shareUrlBtnText) shareUrlBtnText.textContent = 'このノートの共有URLコピー';
+            }
+            updateHeaderTitle();
+            refreshIcons();
+        }
+
+        function copyAdminUrl() {
+            const url = buildAdminUrl();
+            copyTextToClipboard(
+                url,
+                '管理者専用URLをコピーしました！（メンバーには共有しないでください）'
+            );
+        }
+
+        function regenerateAdminUrlKey() {
+            openConfirmModal(
+                '管理者URLキーを再発行',
+                '新しい管理者専用URLを発行しますか？（古い管理者URLは使用できなくなります。ブックマークを更新してください）',
+                () => {
+                    appData.adminKey = generateAdminKey();
+                    saveState();
+                    syncBrowserUrlToAdmin();
+                    renderAdminUrlBox();
+                    showToast('新しい管理者専用URLを発行しました', 'key-round', 'text-amber-400');
+                }
+            );
+        }
+
+        function renderAdminUrlBox() {
+            const displayEl = document.getElementById('adminUrlDisplay');
+            if (!displayEl) return;
+            displayEl.textContent = `?admin=${appData.adminKey}`;
+            displayEl.title = buildAdminUrl();
+        }
+
+        function copyNoteShareUrl(noteId = null) {
+            const targetNote = noteId
+                ? appData.notes.find(n => n.id === noteId)
+                : getActiveNote();
+            if (!targetNote) return;
+
+            const shareUrl = buildShareUrl(targetNote);
+            copyTextToClipboard(
+                shareUrl,
+                `「${targetNote.name}」専用の共有URLをコピーしました！`
+            );
+        }
+
+        function enterSharedPreview(noteId = null) {
+            const targetNote = noteId
+                ? appData.notes.find(n => n.id === noteId)
+                : getActiveNote();
+            if (!targetNote) return;
+
+            closeAdminPanel();
+            const shareUrl = buildShareUrl(targetNote);
+            // 他のノートの情報を一切持たない独立コピーで共有画面を再現
+            sharedNoteState = JSON.parse(JSON.stringify(targetNote));
+            sharedNoteState.draft = null;
+            isSharedView = true;
+            isPreviewingShared = true;
+            state = sharedNoteState;
+            expandedMemberIds.clear();
+
+            // ブラウザのURLバーも可能な範囲で共有URL形式へ更新（プレビュー体験）
+            const shortUrlLabel = `?n=${targetNote.shareId}#s=...`;
+            document.getElementById('previewUrlDisplay').textContent = shortUrlLabel;
+            try {
+                const urlObj = new URL(shareUrl);
+                if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                    window.history.replaceState(null, '', urlObj.pathname + urlObj.search + urlObj.hash);
+                }
+            } catch (e) {
+                // iframe等で履歴変更不可の場合は無視
+            }
+
+            hideFormErrors();
+            updateAdminUI();
+            renderAll();
+            restoreDraftIfPresent();
+            switchTab(state.activeTab || 'expenses');
+            showToast(`「${targetNote.name}」のメンバー共有画面を表示中`, 'eye', 'text-sky-300');
+        }
+
+        function exitSharedPreview() {
+            isSharedView = false;
+            isPreviewingShared = false;
+            isAdminMode = true;
+            sharedNoteState = null;
+            state = getActiveNote();
+            expandedMemberIds.clear();
+
+            // URLバーを管理者専用URL（?admin=...）へ戻す
+            syncBrowserUrlToAdmin();
+
+            document.getElementById('eventNameInput').value = state.name || '';
+            hideFormErrors();
+            updateAdminUI();
+            renderAll();
+            restoreDraftIfPresent();
+            switchTab(state.activeTab || 'expenses');
+            showToast('管理者画面に戻りました', 'shield-check', 'text-amber-400');
+        }
+
+        function regenerateShareId(noteId) {
+            const note = appData.notes.find(n => n.id === noteId);
+            if (!note) return;
+            openConfirmModal(
+                '共有URLを再発行',
+                `「${note.name}」のURL識別子（?n=${note.shareId}）を新しく作り直しますか？`,
+                () => {
+                    note.shareId = generateShareId();
+                    saveState();
+                    renderAdminNoteList();
+                    showToast(`新しい共有URL（?n=${note.shareId}）を発行しました`);
+                }
+            );
+        }
+
+        function openAdminPanel() {
+            renderAdminUrlBox();
+            renderAdminNoteList();
+            const modal = document.getElementById('adminPanelModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            refreshIcons();
+        }
+
+        function closeAdminPanel() {
+            const modal = document.getElementById('adminPanelModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderAdminNoteList() {
+            const container = document.getElementById('adminNoteList');
+            container.innerHTML = appData.notes.map(n => {
+                if (!n.shareId) n.shareId = generateShareId();
+                const isCurrent = n.id === appData.activeNoteId;
+                const total = (n.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                return `
+                    <div class="p-3 rounded-xl border space-y-2 ${isCurrent ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-200 bg-slate-50'}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(n.name)}</p>
+                                    ${isCurrent ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white shrink-0">選択中</span>' : ''}
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-0.5">${n.members.length}人・${n.expenses.length}件・計 ¥${total.toLocaleString('ja-JP')}</p>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                ${!isCurrent ? `
+                                    <button type="button" onclick="switchNote('${n.id}'); renderAdminNoteList();"
+                                        class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-700">
+                                        開く
+                                    </button>
+                                ` : ''}
+                                <button type="button" onclick="renameNotePrompt('${n.id}')"
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-white transition-colors"
+                                    title="名前を変更">
+                                    <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button type="button" onclick="tryDeleteNote('${n.id}')"
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white transition-colors"
+                                    title="削除">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <!-- ノートごとの専用共有URL操作 -->
+                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-200/70">
+                            <span class="text-[10px] font-mono text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">?n=${escapeHtml(n.shareId)}</span>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="copyNoteShareUrl('${n.id}')"
+                                    class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex items-center gap-1 transition-colors">
+                                    <i data-lucide="link" class="w-3 h-3"></i>
+                                    共有URLコピー
+                                </button>
+                                <button type="button" onclick="enterSharedPreview('${n.id}')"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                                    title="メンバー画面をプレビュー">
+                                    <i data-lucide="eye" class="w-3 h-3"></i>
+                                    確認
+                                </button>
+                                <button type="button" onclick="regenerateShareId('${n.id}')"
+                                    class="p-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 text-slate-400 hover:text-amber-600 transition-colors"
+                                    title="URL識別子を再発行">
+                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            refreshIcons();
+        }
+
+        function renameNotePrompt(noteId) {
+            const note = appData.notes.find(n => n.id === noteId);
+            if (!note) return;
+            if (note.id !== appData.activeNoteId) {
+                switchNote(note.id);
+            }
+            closeAdminPanel();
+            switchTab('members');
+            const el = document.getElementById('eventNameInput');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+            el.select();
+            showToast('ノート名入力欄から名前を変更できます', 'edit-2', 'text-indigo-300');
+        }
+
+        function tryDeleteNote(noteId) {
+            if (appData.notes.length <= 1) {
+                showToast('最後の1つのノートは削除できません', 'alert-circle', 'text-amber-400');
+                return;
+            }
+            const note = appData.notes.find(n => n.id === noteId);
+            if (!note) return;
+            openConfirmModal(
+                'ノートを削除',
+                `ノート「${note.name}」と中のデータをすべて削除しますか？この操作は取り消せません。`,
+                () => {
+                    appData.notes = appData.notes.filter(n => n.id !== noteId);
+                    if (appData.activeNoteId === noteId) {
+                        appData.activeNoteId = appData.notes[0].id;
+                    }
+                    state = getActiveNote();
+                    document.getElementById('eventNameInput').value = state.name || '';
+                    saveState();
+                    renderAll();
+                    renderAdminNoteList();
+                    restoreDraftIfPresent();
+                    showToast(`ノート「${note.name}」を削除しました`);
+                }
+            );
+        }
+
+        // ==========================================
+        // CSV / JSON エクスポート & インポート
+        // ==========================================
+        function exportCurrentNoteCsv() {
+            const note = getActiveNote();
+            const rows = [['日付', '内容', '支払った人', '金額(円)', '対象人数', '1人あたり(切り上げ)', '対象メンバー']];
+            note.expenses.forEach(ex => {
+                const payerObj = note.members.find(m => m.id === ex.payerId);
+                const payer = payerObj ? payerObj.name : '不明';
+                const targetNames = (ex.participants || [])
+                    .map(id => {
+                        const m = note.members.find(mm => mm.id === id);
+                        return m ? m.name : '';
+                    })
+                    .filter(Boolean)
+                    .join(' / ');
+                const count = (ex.participants || []).length;
+                const perPerson = count > 0 ? Math.ceil(ex.amount / count) : 0;
+                rows.push([ex.date || '', ex.title, payer, ex.amount, count, perPerson, targetNames]);
+            });
+            const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            downloadBlob(csv, `${note.name || 'warikan'}.csv`, 'text/csv;charset=utf-8;');
+            showToast('CSVをダウンロードしました');
+        }
+
+        function exportAllJson() {
+            const json = JSON.stringify(appData, null, 2);
+            downloadBlob(json, `warikan_backup_${getTodayString()}.json`, 'application/json');
+            showToast('JSONバックアップをダウンロードしました');
+        }
+
+        function importAllJson(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const parsed = JSON.parse(String(reader.result));
+                    if (!Array.isArray(parsed.notes) || parsed.notes.length === 0) {
+                        throw new Error('invalid');
+                    }
+                    appData = parsed;
+                    state = getActiveNote();
+                    document.getElementById('eventNameInput').value = state.name || '';
+                    saveState();
+                    renderAll();
+                    renderAdminNoteList();
+                    restoreDraftIfPresent();
+                    showToast('バックアップを復元しました');
+                } catch (err) {
+                    showToast('JSONファイルの形式が正しくありません', 'alert-circle', 'text-rose-400');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function downloadBlob(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // ==========================================
+        // LINEシェア機能
+        // ==========================================
+        function copyForLine() {
+            const { actualTotal, roundingSurplus, balances, transfers } = calculateSettlement();
+            const includeTotals = document.getElementById('includeMemberTotalsCheckbox').checked;
+            const title = (state.name || '').trim() ? `【${state.name.trim()} 精算結果】` : '【立て替え精算結果】';
+
+            const lines = [
+                title,
+                `支出合計：¥${actualTotal.toLocaleString('ja-JP')}（${state.expenses.length}件・1円単位切り上げ）`,
+                ''
+            ];
+
+            if (transfers.length === 0) {
+                lines.push('■ 精算プラン');
+                lines.push('精算の必要はありません');
+            } else {
+                lines.push('■ 精算プラン（誰が誰に払うか）');
+                transfers.forEach(t => {
+                    lines.push(`・${t.fromName} → ${t.toName}：¥${t.amount.toLocaleString('ja-JP')}`);
+                });
+            }
+
+            if (includeTotals && balances.length > 0) {
+                lines.push('');
+                lines.push('■ 各自の負担合計');
+                balances.forEach(m => {
+                    lines.push(`・${m.name}：¥${m.owed.toLocaleString('ja-JP')}（立替 ¥${m.paid.toLocaleString('ja-JP')}）`);
+                });
+            }
+
+            if (roundingSurplus > 0) {
+                lines.push('');
+                lines.push(`※切り上げ差額 +¥${roundingSurplus.toLocaleString('ja-JP')} は立替側へ調整済み`);
+            }
+
+            const text = lines.join('\n');
+            copyTextToClipboard(text, '精算テキストをコピーしました！');
+        }
+
+        function copyTextToClipboard(text, successMsg = 'コピーしました！') {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(textarea);
+                if (ok) {
+                    showToast(successMsg);
+                    return;
+                }
+            } catch (e) {
+                // フォールバックへ
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                    .then(() => showToast(successMsg))
+                    .catch(() => showToast('コピーに失敗しました', 'alert-circle', 'text-rose-400'));
+            } else {
+                showToast('コピーに失敗しました', 'alert-circle', 'text-rose-400');
+            }
+        }
+
+        // ==========================================
+        // モーダル・トースト
+        // ==========================================
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirmModalTitle').textContent = title;
+            document.getElementById('confirmModalMessage').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            refreshIcons();
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        function showToast(message, iconName = 'check-circle', iconColorClass = 'text-emerald-400') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            const msg = document.getElementById('toastMessage');
+
+            msg.textContent = message;
+            icon.setAttribute('data-lucide', iconName);
+            icon.className = `w-4 h-4 shrink-0 ${iconColorClass}`;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            refreshIcons();
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2600);
+        }
+
+        // ==========================================
+        // イベントバインド＆初期化
+        // ==========================================
+        function bindEvents() {
+            // ノート切替（管理者のみ表示）
+            document.getElementById('noteSelector').addEventListener('change', (e) => {
+                switchNote(e.target.value);
+            });
+
+            // クイック共有URLコピー・メンバー視点プレビュー・プレビュー終了
+            document.getElementById('quickShareUrlBtn').addEventListener('click', () => copyNoteShareUrl());
+            document.getElementById('quickPreviewSharedBtn').addEventListener('click', () => enterSharedPreview());
+            document.getElementById('exitPreviewBtn').addEventListener('click', exitSharedPreview);
+            document.getElementById('copyCurrentShareUrlBtn').addEventListener('click', () => copyNoteShareUrl());
+
+            // 新規ノート（クイック）
+            document.getElementById('quickNewNoteBtn').addEventListener('click', () => {
+                openAdminPanel();
+                document.getElementById('adminNewNoteName').focus();
+            });
+
+            // 管理パネル開閉・管理者URLコピー＆再発行（パスキー不要）
+            document.getElementById('openAdminPanelBtn').addEventListener('click', openAdminPanel);
+            document.getElementById('closeAdminPanelBtn').addEventListener('click', closeAdminPanel);
+            document.getElementById('closeAdminPanelFooterBtn').addEventListener('click', closeAdminPanel);
+            document.getElementById('copyAdminUrlBtn').addEventListener('click', copyAdminUrl);
+            document.getElementById('regenerateAdminKeyBtn').addEventListener('click', regenerateAdminUrlKey);
+
+            // 管理者パネル：新規ノート作成
+            document.getElementById('adminCreateNoteForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const input = document.getElementById('adminNewNoteName');
+                const name = input.value.trim();
+                if (!name) return;
+                const newNote = {
+                    id: 'note_' + Date.now(),
+                    shareId: generateShareId(),
+                    name,
+                    createdAt: Date.now(),
+                    activeTab: 'members',
+                    members: [],
+                    expenses: [],
+                    draft: null
+                };
+                appData.notes.push(newNote);
+                input.value = '';
+                switchNote(newNote.id);
+                renderAdminNoteList();
+                showToast(`ノート「${name}」を作成しました`);
+            });
+
+            // 管理者パネル：CSV / JSON エクスポート & インポート
+            document.getElementById('exportCsvBtn').addEventListener('click', exportCurrentNoteCsv);
+            document.getElementById('exportJsonBtn').addEventListener('click', exportAllJson);
+            document.getElementById('importJsonInput').addEventListener('change', importAllJson);
+
+            // 現在のノート初期化
+            document.getElementById('openResetModalBtn').addEventListener('click', () => {
+                openConfirmModal(
+                    '現在のノートを初期化',
+                    `ノート「${state.name}」のメンバー・支払い記録・下書きをすべて空に戻しますか？`,
+                    () => {
+                        state.members = [];
+                        state.expenses = [];
+                        state.draft = null;
+                        selectedTargetIds.clear();
+                        expandedMemberIds.clear();
+                        resetExpenseForm(true);
+                        saveState();
+                        renderAll();
+                        renderAdminNoteList();
+                        closeAdminPanel();
+                        showToast(`「${state.name}」を初期化しました`);
+                    }
+                );
+            });
+
+            // タブ切り替え
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+            });
+
+            // ノート名（イベント名）編集
+            document.getElementById('eventNameInput').addEventListener('input', (e) => {
+                state.name = e.target.value;
+                saveState();
+                updateHeaderTitle();
+                renderNoteSelector();
+            });
+
+            // メンバー追加
+            document.getElementById('addMemberForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const input = document.getElementById('newMemberName');
+                const name = input.value.trim();
+                if (!name) return;
+
+                if (state.members.some(m => m.name === name)) {
+                    showToast('同じ名前のメンバーがすでにいます', 'alert-circle', 'text-amber-400');
+                    return;
+                }
+
+                const newId = 'm_' + Date.now();
+                const color = pickRandomColor(state.members);
+                state.members.push({ id: newId, name, color });
+                selectedTargetIds.add(newId);
+                input.value = '';
+                saveState();
+                renderAll();
+                showToast(`「${name}」を追加しました（過去の支払いには含まれていません）`);
+            });
+
+            // 支払いフォーム入力の下書き自動保存
+            ['expenseDate', 'expenseTitle', 'expensePayer', 'expenseAmount'].forEach(id => {
+                const el = document.getElementById(id);
+                el.addEventListener('input', () => {
+                    updateFormPreview();
+                    saveDraft();
+                });
+                el.addEventListener('change', () => {
+                    updateFormPreview();
+                    saveDraft();
+                });
+            });
+
+            // 支払った人カスタムプルダウンの開閉・外側クリック閉じ
+            document.getElementById('payerDropdownBtn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                togglePayerDropdown();
+            });
+            document.addEventListener('click', (e) => {
+                const wrap = document.getElementById('payerDropdownWrap');
+                if (wrap && !wrap.contains(e.target)) {
+                    closePayerDropdown();
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closePayerDropdown();
+                }
+            });
+
+            // 対象メンバー全選択・解除
+            document.getElementById('selectAllTargetsBtn').addEventListener('click', () => {
+                selectedTargetIds = new Set(state.members.map(m => m.id));
+                renderTargetCheckboxes();
+                updateFormPreview();
+                saveDraft();
+            });
+            document.getElementById('clearAllTargetsBtn').addEventListener('click', () => {
+                selectedTargetIds.clear();
+                renderTargetCheckboxes();
+                updateFormPreview();
+                saveDraft();
+            });
+
+            // 下書きクリア・編集キャンセル
+            document.getElementById('discardDraftBtn').addEventListener('click', () => {
+                resetExpenseForm(true);
+                showToast('下書きをクリアしました');
+            });
+            document.getElementById('cancelEditBtn').addEventListener('click', () => {
+                resetExpenseForm(true);
+                showToast('編集をキャンセルしました');
+            });
+
+            // 支払い登録・更新
+            document.getElementById('expenseForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const editingId = document.getElementById('editingExpenseId').value;
+                const date = document.getElementById('expenseDate').value || getTodayString();
+                const title = document.getElementById('expenseTitle').value.trim();
+                const payerId = document.getElementById('expensePayer').value;
+                const amountRaw = document.getElementById('expenseAmount').value;
+                const amount = Math.floor(Number(amountRaw));
+                const participants = Array.from(selectedTargetIds).filter(id =>
+                    state.members.some(m => m.id === id)
+                );
+
+                const errors = [];
+                if (state.members.length === 0) errors.push('先に「メンバー」タブでメンバーを追加してください。');
+                if (!title) errors.push('内容・品目を入力してください。');
+                if (!payerId || !state.members.some(m => m.id === payerId)) errors.push('支払った人を選択してください。');
+                if (!amountRaw || !Number.isFinite(amount) || amount <= 0) errors.push('金額は1円以上の整数で入力してください。');
+                if (participants.length === 0) errors.push('割り勘の対象メンバーを1人以上選択してください。');
+
+                if (errors.length > 0) {
+                    saveDraft();
+                    showFormErrors(errors);
+                    return;
+                }
+
+                hideFormErrors();
+
+                if (editingId) {
+                    const target = state.expenses.find(ex => ex.id === editingId);
+                    if (target) {
+                        target.date = date;
+                        target.title = title;
+                        target.payerId = payerId;
+                        target.amount = amount;
+                        target.participants = participants;
+                    }
+                    showToast('支払い記録を更新しました');
+                } else {
+                    state.expenses.push({
+                        id: 'e_' + Date.now(),
+                        date,
+                        title,
+                        payerId,
+                        amount,
+                        participants,
+                        createdAt: Date.now()
+                    });
+                    showToast('支払いを記録しました');
+                }
+
+                resetExpenseForm(true);
+                saveState();
+                renderAll();
+            });
+
+            // 精算タブ：アコーディオン一括開閉＆LINEコピー
+            document.getElementById('expandAllDetailsBtn').addEventListener('click', () => {
+                state.members.forEach(m => expandedMemberIds.add(m.id));
+                renderSettlement();
+            });
+            document.getElementById('collapseAllDetailsBtn').addEventListener('click', () => {
+                expandedMemberIds.clear();
+                renderSettlement();
+            });
+            document.getElementById('copyLineBtn').addEventListener('click', copyForLine);
+
+            // 確認モーダル
+            document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
+            document.getElementById('confirmOkBtn').addEventListener('click', () => {
+                const cb = confirmCallback;
+                closeConfirmModal();
+                if (typeof cb === 'function') cb();
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            // URLパラメータで「メンバー共有モード」と「管理者モード」を自動切り分け
+            const sharedFromUrl = parseSharedNoteFromCurrentUrl();
+            if (sharedFromUrl) {
+                // 共有URL（?n=...#s=...）でアクセスされた場合はメンバー専用ビュー
+                isSharedView = true;
+                isAdminMode = false;
+                isPreviewingShared = false;
+                sharedNoteState = sharedFromUrl;
+            } else {
+                // 管理者URL（?admin=...）または初回起動時はパスキー不要で管理者モード
+                const searchParams = new URLSearchParams(window.location.search || '');
+                const urlAdminKey = searchParams.get('admin');
+                if (urlAdminKey && urlAdminKey.trim()) {
+                    appData.adminKey = urlAdminKey.trim();
+                    saveState();
+                } else {
+                    syncBrowserUrlToAdmin();
+                }
+                isSharedView = false;
+                isAdminMode = true;
+                isPreviewingShared = false;
+            }
+
+            state = getActiveNote();
+            selectedTargetIds = new Set(state.members.map(m => m.id));
+            document.getElementById('eventNameInput').value = state.name || '';
+            bindEvents();
+            updateAdminUI();
+            renderAll();
+            restoreDraftIfPresent();
+            switchTab(state.activeTab || 'expenses');
+        });
+    </script>
+</body>
+</html>
