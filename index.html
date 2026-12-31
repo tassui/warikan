@@ -43,13 +43,13 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
 
-    <!-- 初期読み込みオーバーレイ（スプレッドシート連携時のみ使用） -->
+    <!-- 初期読み込みオーバーレイ（初回アクセスでキャッシュが無い時のみ表示） -->
     <div id="initialLoader" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-50/95 backdrop-blur-xs p-4">
         <div class="bg-white rounded-2xl border border-slate-200 shadow-lg px-6 py-5 flex flex-col items-center gap-3 max-w-xs w-full text-center">
             <div class="w-10 h-10 rounded-full border-3 border-indigo-100 border-t-indigo-600 animate-spin-slow"></div>
             <div>
                 <p class="font-bold text-sm text-slate-900">スプレッドシートから読み込み中...</p>
-                <p class="text-[11px] text-slate-500 mt-0.5">最新の精算データを同期しています</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">次回からはキャッシュで即座に表示されます</p>
             </div>
         </div>
     </div>
@@ -114,7 +114,7 @@
                     <!-- スプレッドシート同期ステータス（クラウド連携時のみ表示） -->
                     <button type="button" id="syncStatusBtn"
                         class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600 transition-colors"
-                        title="タップして最新データを手動同期">
+                        title="タップして最新データを手動同期／未送信分を再送信">
                         <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                         <span id="syncStatusText" class="hidden sm:inline">同期済</span>
                         <i id="syncStatusIcon" data-lucide="refresh-cw" class="w-3 h-3 text-slate-400 shrink-0"></i>
@@ -129,6 +129,20 @@
                             <span class="sm:hidden">管理</span>
                         </button>
                     </div>
+                </div>
+            </div>
+
+            <!-- 未送信・再送信バー（通信失敗やオフラインで未同期が残った場合のみ表示） -->
+            <div id="syncRetryBar" class="hidden bg-rose-50 border-t border-rose-200 px-4 py-2">
+                <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-rose-800">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <i data-lucide="wifi-off" class="w-3.5 h-3.5 text-rose-600 shrink-0"></i>
+                        <span id="syncRetryMessage" class="font-bold truncate">未送信の変更が端末に保護されています</span>
+                    </div>
+                    <button type="button" id="manualRetryQueueBtn"
+                        class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 transition-colors">
+                        今すぐ再送信
+                    </button>
                 </div>
             </div>
 
@@ -193,7 +207,7 @@
                 <div id="eventNameCard" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
                     <div class="flex items-center justify-between mb-1.5">
                         <label for="eventNameInput" class="block text-xs font-bold text-slate-500">現在のノート名（イベント名）</label>
-                        <span id="eventNameSavingBadge" class="hidden text-[10px] font-bold text-indigo-600">保存中...</span>
+                        <span id="eventNameSavingBadge" class="hidden text-[10px] font-bold text-indigo-600">保存予約中...</span>
                     </div>
                     <input type="text" id="eventNameInput" placeholder="例：冬の旅行、ホームパーティ"
                         class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
@@ -266,7 +280,7 @@
                         </button>
                     </div>
 
-                    <!-- バリデーション・通信エラー表示 -->
+                    <!-- バリデーションエラー表示 -->
                     <div id="expenseFormErrors" class="hidden mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
                         <p class="font-bold flex items-center gap-1.5">
                             <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
@@ -609,7 +623,7 @@
                 <!-- URL切り分けに関する補足 -->
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed flex items-start gap-2">
                     <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
-                    <span id="adminUrlNoteHelp">URLで権限を切り分けています。管理者専用URL（<code class="font-mono text-slate-800">?admin=...</code>）では全ノートを閲覧・編集でき、各ノートの共有URLを開いたメンバーには、そのノート以外の情報や管理パネルは一切表示されません。</span>
+                    <span id="adminUrlNoteHelp">入力や編集は0秒で即座に画面へ反映され、裏側の送信キューでスプレッドシートへ確実に1件ずつ保存されます。万が一電波が切れても端末内に自動保護され、復帰時に再送信されます。</span>
                 </div>
             </div>
 
@@ -641,6 +655,8 @@
         const APP_STORAGE_KEY = 'smart_tatekae_multi_v1';
         const SHARED_NOTE_STORAGE_PREFIX = 'smart_tatekae_shared_v1_';
         const DRAFT_STORAGE_PREFIX = 'smart_tatekae_draft_v2_';
+        const CLOUD_CACHE_PREFIX = 'smart_tatekae_cloud_cache_v1_';
+        const SYNC_QUEUE_PREFIX = 'smart_tatekae_sync_queue_v1_';
 
         // 16色の視認性の高いメンバーカラーパレット
         const MEMBER_COLORS = [
@@ -831,11 +847,9 @@
                 note.shareId = generateShareId();
                 if (!isCloudMode()) saveState();
             }
-            // スプレッドシート連携時は短い綺麗なURL（?n=xxxxxxxx）だけでリアルタイム共有！
             if (isCloudMode()) {
                 return `${getBasePageUrl()}?n=${encodeURIComponent(note.shareId)}`;
             }
-            // ローカルモード時はURL末尾にデータを埋め込む
             const payload = encodeNoteForShare(note);
             return `${getBasePageUrl()}?n=${encodeURIComponent(note.shareId)}#s=${payload}`;
         }
@@ -867,6 +881,241 @@
         }
 
         // ==========================================
+        // クラウドキャッシュ ＆ 確実バックグラウンド送信キュー
+        // ==========================================
+        let cloudScopeKey = '';
+        let syncQueue = [];
+        let isProcessingQueue = false;
+        let queueRetryTimer = null;
+        let lastSyncTimeStr = '';
+
+        function getCloudCacheStorageKey() {
+            return CLOUD_CACHE_PREFIX + (cloudScopeKey || 'default');
+        }
+
+        function getSyncQueueStorageKey() {
+            return SYNC_QUEUE_PREFIX + (cloudScopeKey || 'default');
+        }
+
+        function saveCloudCache() {
+            if (!isCloudMode() || !cloudScopeKey) return;
+            try {
+                const snapshot = isSharedView
+                    ? { mode: 'shared', note: sharedNoteState, savedAt: Date.now() }
+                    : { mode: 'admin', adminKey: appData.adminKey, activeNoteId: appData.activeNoteId, notes: appData.notes, savedAt: Date.now() };
+                localStorage.setItem(getCloudCacheStorageKey(), JSON.stringify(snapshot));
+            } catch (e) {
+                // 容量不足等は無視
+            }
+        }
+
+        function loadCloudCache() {
+            if (!isCloudMode() || !cloudScopeKey) return null;
+            try {
+                const raw = localStorage.getItem(getCloudCacheStorageKey());
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function clearCloudCache() {
+            if (!cloudScopeKey) return;
+            try {
+                localStorage.removeItem(getCloudCacheStorageKey());
+            } catch (e) {
+                // 無視
+            }
+        }
+
+        function loadSyncQueue() {
+            if (!isCloudMode() || !cloudScopeKey) return [];
+            try {
+                const raw = localStorage.getItem(getSyncQueueStorageKey());
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function persistSyncQueue() {
+            if (!isCloudMode() || !cloudScopeKey) return;
+            try {
+                if (syncQueue.length > 0) {
+                    localStorage.setItem(getSyncQueueStorageKey(), JSON.stringify(syncQueue));
+                } else {
+                    localStorage.removeItem(getSyncQueueStorageKey());
+                }
+            } catch (e) {
+                // 無視
+            }
+        }
+
+        // 未同期の支払いID・メンバーIDを一覧表示上で識別するためのセット
+        function getPendingEntityIds() {
+            const expenseIds = new Set();
+            const memberIds = new Set();
+            syncQueue.forEach(item => {
+                const p = item.payload || {};
+                if ((p.action === 'addExpense' || p.action === 'updateExpense') && p.expense && p.expense.id) {
+                    expenseIds.add(String(p.expense.id));
+                }
+                if (p.action === 'addMember' && p.member && p.member.id) {
+                    memberIds.add(String(p.member.id));
+                }
+                if (p.action === 'updateMemberColor' && p.memberId) {
+                    memberIds.add(String(p.memberId));
+                }
+            });
+            return { expenseIds, memberIds };
+        }
+
+        function updateSyncRetryBar(hasError = false, errorMsg = '') {
+            const bar = document.getElementById('syncRetryBar');
+            const msgEl = document.getElementById('syncRetryMessage');
+            if (!bar || !msgEl) return;
+
+            if (!isCloudMode() || syncQueue.length === 0 || !hasError) {
+                bar.classList.add('hidden');
+                return;
+            }
+            msgEl.textContent = errorMsg
+                ? `未送信 ${syncQueue.length}件（${errorMsg}）端末に保護済み`
+                : `未送信の変更が ${syncQueue.length}件 あります（端末に保護済み）`;
+            bar.classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function enqueueCloudAction(payload, label, mergeKey = null) {
+            // 同じ対象への連続変更（ノート名編集や色変更など）は送信前の未処理アイテムに統合して通信を最小化
+            if (mergeKey && syncQueue.length > 0) {
+                const startIndex = isProcessingQueue ? 1 : 0; // 先頭が現在送信中なら2件目以降を対象にする
+                for (let i = syncQueue.length - 1; i >= startIndex; i--) {
+                    if (syncQueue[i].mergeKey === mergeKey) {
+                        syncQueue[i].payload = payload;
+                        syncQueue[i].label = label;
+                        persistSyncQueue();
+                        saveCloudCache();
+                        updatePendingSyncBadge();
+                        processSyncQueue();
+                        return;
+                    }
+                }
+            }
+
+            syncQueue.push({
+                qid: 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                label: label || '変更',
+                mergeKey: mergeKey || null,
+                payload,
+                createdAt: Date.now(),
+                retries: 0
+            });
+            persistSyncQueue();
+            saveCloudCache();
+            updatePendingSyncBadge();
+            processSyncQueue();
+        }
+
+        function updatePendingSyncBadge() {
+            if (!isCloudMode()) return;
+            if (syncQueue.length > 0) {
+                setSyncBadge('saving', `保存中 (${syncQueue.length}件)`);
+            } else if (lastSyncTimeStr) {
+                setSyncBadge('ok', `保存済 ${lastSyncTimeStr}`);
+            } else {
+                setSyncBadge('ok', '同期済');
+            }
+        }
+
+        function isFatalBusinessError(err) {
+            if (!err) return false;
+            const msg = String(err.message || '');
+            if (err.code === 'UNAUTHORIZED' || err.code === 'NOTE_NOT_FOUND') return true;
+            // スプレッドシート側で拒否された明確な業務ルールエラーはリトライせず最新状態へ戻す
+            if (msg.includes('すでに登録されています') || msg.includes('使用中のメンバーは削除できません') || msg.includes('見つかりません')) {
+                return true;
+            }
+            return false;
+        }
+
+        async function processSyncQueue(manualTrigger = false) {
+            if (!isCloudMode() || isProcessingQueue || syncQueue.length === 0) return;
+            if (queueRetryTimer) {
+                clearTimeout(queueRetryTimer);
+                queueRetryTimer = null;
+            }
+
+            isProcessingQueue = true;
+            updateSyncRetryBar(false);
+
+            let lastSuccessResponse = null;
+
+            try {
+                while (syncQueue.length > 0) {
+                    const current = syncQueue[0];
+                    setSyncBadge('saving', `保存中 (${syncQueue.length}件)`);
+                    try {
+                        const res = await gasPost(current.payload);
+                        lastSuccessResponse = res;
+                        syncQueue.shift();
+                        persistSyncQueue();
+                    } catch (err) {
+                        if (isFatalBusinessError(err)) {
+                            // 業務エラー：該当操作を破棄してサーバーの正しい最新状態に合わせる
+                            syncQueue.shift();
+                            persistSyncQueue();
+                            showToast(err.message || 'サーバー側で操作が拒否されたため最新状態に戻しました', 'alert-circle', 'text-amber-400');
+                            lastSuccessResponse = null;
+                            isProcessingQueue = false;
+                            await syncFromCloud(false);
+                            return;
+                        }
+
+                        // 一時的な通信エラー・タイムアウト：キューに保護したまま自動リトライ
+                        current.retries = (current.retries || 0) + 1;
+                        persistSyncQueue();
+
+                        if (!manualTrigger && current.retries <= 2) {
+                            const waitMs = current.retries === 1 ? 2500 : 6000;
+                            setSyncBadge('saving', `再送信待ち (${syncQueue.length}件)`);
+                            isProcessingQueue = false;
+                            queueRetryTimer = setTimeout(() => processSyncQueue(false), waitMs);
+                            return;
+                        }
+
+                        // 自動リトライ上限：赤い再送信バーを出してユーザーに明示（データは保護済み）
+                        setSyncBadge('error', `未送信 ${syncQueue.length}件`);
+                        updateSyncRetryBar(true, navigator.onLine ? '通信エラー' : 'オフライン');
+                        showToast('スプレッドシートへの送信が保留されました（端末に安全に保護中）', 'wifi-off', 'text-rose-400');
+                        isProcessingQueue = false;
+                        return;
+                    }
+                }
+
+                // キュー全件の送信完了！サーバーの確定レスポンスで画面とキャッシュを完全一致させる
+                lastSyncTimeStr = formatTimeHHMM();
+                updateSyncRetryBar(false);
+                if (lastSuccessResponse) {
+                    applyCloudResponse(lastSuccessResponse, true);
+                } else {
+                    setSyncBadge('ok', `保存済 ${lastSyncTimeStr}`);
+                    renderAll();
+                }
+                if (manualTrigger) {
+                    showToast('保留されていた変更をすべてスプレッドシートに保存しました！');
+                }
+            } finally {
+                isProcessingQueue = false;
+                if (syncQueue.length === 0) {
+                    const savingBadge = document.getElementById('eventNameSavingBadge');
+                    if (savingBadge) savingBadge.classList.add('hidden');
+                }
+            }
+        }
+
+        // ==========================================
         // スプレッドシート（GAS Webアプリ）通信レイヤー
         // ==========================================
         function setSyncBadge(status, labelText) {
@@ -879,13 +1128,17 @@
             btn.classList.remove('hidden');
             btn.classList.add('inline-flex');
 
-            if (status === 'syncing') {
+            if (status === 'saving') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+                text.textContent = labelText || '保存中...';
+                icon.classList.add('animate-spin-slow');
+            } else if (status === 'syncing') {
                 dot.className = 'w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0';
                 text.textContent = labelText || '同期中...';
                 icon.classList.add('animate-spin-slow');
             } else if (status === 'ok') {
                 dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
-                text.textContent = labelText || `同期済 ${formatTimeHHMM()}`;
+                text.textContent = labelText || `保存済 ${formatTimeHHMM()}`;
                 icon.classList.remove('animate-spin-slow');
             } else if (status === 'error') {
                 dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
@@ -916,7 +1169,6 @@
         }
 
         async function gasPost(payload) {
-            // CORSプリフライトを回避するため text/plain でJSON文字列を送信
             const res = await fetch(GAS_API_URL.trim(), {
                 method: 'POST',
                 redirect: 'follow',
@@ -987,14 +1239,12 @@
                 state = getActiveNote();
             }
 
-            // フォーム入力中の対象メンバー選択を維持しつつ、存在しなくなったIDのみ除外
             if (preserveFormState) {
                 const validIds = new Set(state.members.map(m => m.id));
                 const nextSelected = new Set();
                 selectedTargetIds.forEach(id => {
                     if (validIds.has(id)) nextSelected.add(id);
                 });
-                // 新規登録状態かつメンバーが0→増えた直後なら全員選択にする
                 if (prevMemberIds.size === 0 && state.members.length > 0 && nextSelected.size === 0) {
                     state.members.forEach(m => nextSelected.add(m.id));
                 }
@@ -1003,13 +1253,19 @@
                 selectedTargetIds = new Set(state.members.map(m => m.id));
             }
 
-            // ノート名入力欄はフォーカス中でなければ同期
             const eventNameInput = document.getElementById('eventNameInput');
             if (eventNameInput && document.activeElement !== eventNameInput) {
                 eventNameInput.value = state.name || '';
             }
 
-            setSyncBadge('ok', `同期済 ${formatTimeHHMM()}`);
+            lastSyncTimeStr = formatTimeHHMM();
+            saveCloudCache();
+            if (syncQueue.length === 0) {
+                setSyncBadge('ok', `保存済 ${lastSyncTimeStr}`);
+            } else {
+                setSyncBadge('saving', `保存中 (${syncQueue.length}件)`);
+            }
+
             renderAll();
             if (!document.getElementById('adminPanelModal').classList.contains('hidden')) {
                 renderAdminUrlBox();
@@ -1019,8 +1275,15 @@
 
         async function syncFromCloud(showToastOnDone = false) {
             if (!isCloudMode() || isMutating || isSyncing) return;
+
+            // 未送信キューが残っているときは、サーバーデータで上書きせず先にキュー送信を優先する！
+            if (syncQueue.length > 0) {
+                await processSyncQueue(showToastOnDone);
+                return;
+            }
+
             isSyncing = true;
-            setSyncBadge('syncing');
+            setSyncBadge('syncing', '確認中...');
             try {
                 let data;
                 if (isSharedView) {
@@ -1028,11 +1291,25 @@
                 } else {
                     data = await gasGet({ action: 'getAdminData', adminKey: appData.adminKey });
                 }
+                // 取得中に新たな操作がキューに入った場合は上書きしない
+                if (syncQueue.length > 0) {
+                    return;
+                }
                 applyCloudResponse(data, true);
                 if (showToastOnDone) {
                     showToast('スプレッドシートと最新同期しました', 'refresh-cw', 'text-emerald-400');
                 }
             } catch (err) {
+                if (err.code === 'UNAUTHORIZED' || err.code === 'NOTE_NOT_FOUND') {
+                    clearCloudCache();
+                    showAccessGate(
+                        err.code === 'UNAUTHORIZED' ? '管理者キーが変更されました' : '精算ノートが見つかりません',
+                        err.message || '最新の専用URLからアクセスし直してください。',
+                        err.code === 'UNAUTHORIZED' ? 'shield-alert' : 'search-x',
+                        true
+                    );
+                    return;
+                }
                 setSyncBadge('error', '同期失敗');
                 if (showToastOnDone) {
                     showToast(err.message || '同期に失敗しました', 'alert-circle', 'text-rose-400');
@@ -1046,7 +1323,7 @@
             if (!isCloudMode()) return;
             if (pollTimer) clearInterval(pollTimer);
             pollTimer = setInterval(() => {
-                if (!document.hidden && !isMutating && !isSyncing) {
+                if (!document.hidden && !isMutating && !isSyncing && !isProcessingQueue && syncQueue.length === 0) {
                     syncFromCloud(false);
                 }
             }, POLL_INTERVAL_MS);
@@ -1171,7 +1448,10 @@
         let state = getActiveNote();
 
         function saveState() {
-            if (isCloudMode()) return; // クラウドモードはAPI経由でスプレッドシートへ保存
+            if (isCloudMode()) {
+                saveCloudCache();
+                return;
+            }
             try {
                 if (isSharedView && sharedNoteState) {
                     localStorage.setItem(
@@ -1186,7 +1466,6 @@
             }
         }
 
-        // 下書きはクラウドモードでも「自分のブラウザ内だけ」に保存（他人に途中入力を見せない＋通信失敗時も消えない）
         function getDraftStorageKey() {
             const keyPart = (state && (state.shareId || state.id)) || 'default';
             return DRAFT_STORAGE_PREFIX + keyPart;
@@ -1431,7 +1710,7 @@
         }
 
         // ==========================================
-        // メンバー描画・操作
+        // メンバー描画・操作（0ms楽観的反映 ＋ 確実送信キュー）
         // ==========================================
         function renderMembers() {
             const list = document.getElementById('memberList');
@@ -1452,11 +1731,14 @@
                 return;
             }
 
+            const { memberIds: pendingMemberIds } = getPendingEntityIds();
+
             list.innerHTML = state.members.map(m => {
                 const color = m.color || '#4f46e5';
                 const initial = (m.name || '?').slice(0, 1);
+                const isPending = isCloudMode() && pendingMemberIds.has(m.id);
                 return `
-                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border ${isPending ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200'}">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <button type="button" onclick="randomizeMemberColor('${escapeHtml(m.id)}')"
                                 style="background-color: ${escapeHtml(color)}"
@@ -1464,7 +1746,10 @@
                                 title="タップしてランダムに色を変更">
                                 ${escapeHtml(initial)}
                             </button>
-                            <span class="font-bold text-sm text-slate-800 truncate">${escapeHtml(m.name)}</span>
+                            <div class="min-w-0">
+                                <span class="font-bold text-sm text-slate-800 truncate block">${escapeHtml(m.name)}</span>
+                                ${isPending ? '<span class="text-[10px] font-bold text-amber-600 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>保存中</span>' : ''}
+                            </div>
                         </div>
                         <button type="button" onclick="deleteMember('${escapeHtml(m.id)}')"
                             class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
@@ -1477,34 +1762,27 @@
             refreshIcons();
         }
 
-        async function randomizeMemberColor(memberId) {
+        function randomizeMemberColor(memberId) {
             const member = state.members.find(m => m.id === memberId);
-            if (!member || isMutating) return;
+            if (!member) return;
             const nextColor = pickRandomColor(state.members, member.color);
 
+            // 即座に画面へ反映
+            member.color = nextColor;
+            saveState();
+
             if (isCloudMode()) {
-                isMutating = true;
-                setSyncBadge('syncing', '保存中...');
-                try {
-                    const res = await gasPost({
+                enqueueCloudAction(
+                    {
                         action: 'updateMemberColor',
                         ...buildAuthPayload(),
                         memberId,
                         color: nextColor
-                    });
-                    applyCloudResponse(res, true);
-                    showToast(`「${member.name}」のカラーを変更しました`, 'palette', 'text-indigo-300');
-                } catch (err) {
-                    setSyncBadge('error');
-                    showToast(err.message || '色の変更に失敗しました', 'alert-circle', 'text-rose-400');
-                } finally {
-                    isMutating = false;
-                }
-                return;
+                    },
+                    `「${member.name}」のカラー変更`,
+                    `memberColor_${state.id}_${memberId}`
+                );
             }
-
-            member.color = nextColor;
-            saveState();
             renderAll();
             showToast(`「${member.name}」のカラーを変更しました`, 'palette', 'text-indigo-300');
         }
@@ -1524,32 +1802,24 @@
             openConfirmModal(
                 'メンバーを削除',
                 `メンバー「${member.name}」を削除しますか？`,
-                async () => {
-                    if (isCloudMode()) {
-                        isMutating = true;
-                        setSyncBadge('syncing', '削除中...');
-                        try {
-                            const res = await gasPost({
-                                action: 'deleteMember',
-                                ...buildAuthPayload(),
-                                memberId
-                            });
-                            selectedTargetIds.delete(memberId);
-                            expandedMemberIds.delete(memberId);
-                            applyCloudResponse(res, true);
-                            showToast(`「${member.name}」を削除しました`);
-                        } catch (err) {
-                            setSyncBadge('error');
-                            showToast(err.message || '削除に失敗しました', 'alert-circle', 'text-rose-400');
-                        } finally {
-                            isMutating = false;
-                        }
-                        return;
-                    }
+                () => {
+                    // 即座に画面から削除し、裏側キューで確実に同期
+                    const authPayload = buildAuthPayload();
                     state.members = state.members.filter(m => m.id !== memberId);
                     selectedTargetIds.delete(memberId);
                     expandedMemberIds.delete(memberId);
                     saveState();
+
+                    if (isCloudMode()) {
+                        enqueueCloudAction(
+                            {
+                                action: 'deleteMember',
+                                ...authPayload,
+                                memberId
+                            },
+                            `メンバー「${member.name}」を削除`
+                        );
+                    }
                     renderAll();
                     showToast(`「${member.name}」を削除しました`);
                 }
@@ -1738,6 +2008,7 @@
                 return;
             }
 
+            const { expenseIds: pendingExpenseIds } = getPendingEntityIds();
             const memberMap = new Map(state.members.map(m => [m.id, m]));
             const sorted = [...state.expenses].sort((a, b) => {
                 const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
@@ -1750,6 +2021,7 @@
                 const validTargets = (ex.participants || []).map(id => memberMap.get(id)).filter(Boolean);
                 const count = validTargets.length;
                 const perPerson = count > 0 ? Math.ceil((Number(ex.amount) || 0) / count) : 0;
+                const isPending = isCloudMode() && pendingExpenseIds.has(ex.id);
 
                 const targetPills = validTargets.map(m => `
                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
@@ -1759,12 +2031,13 @@
                 `).join('');
 
                 return `
-                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-2.5">
+                    <div class="bg-white rounded-2xl border ${isPending ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200'} p-3.5 sm:p-4 shadow-xs space-y-2.5">
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0 space-y-1">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(formatDateShort(ex.date))}</span>
                                     <h4 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(ex.title)}</h4>
+                                    ${isPending ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>シート保存中</span>' : ''}
                                 </div>
                                 <div class="flex items-center gap-1.5 text-xs text-slate-500">
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-[11px] font-bold"
@@ -1839,34 +2112,24 @@
             openConfirmModal(
                 '支払い記録を削除',
                 `「${ex.title}（¥${(Number(ex.amount) || 0).toLocaleString('ja-JP')}）」を削除しますか？`,
-                async () => {
-                    if (isCloudMode()) {
-                        isMutating = true;
-                        setSyncBadge('syncing', '削除中...');
-                        try {
-                            const res = await gasPost({
-                                action: 'deleteExpense',
-                                ...buildAuthPayload(),
-                                expenseId
-                            });
-                            if (document.getElementById('editingExpenseId').value === expenseId) {
-                                resetExpenseForm(true);
-                            }
-                            applyCloudResponse(res, true);
-                            showToast('支払い記録を削除しました');
-                        } catch (err) {
-                            setSyncBadge('error');
-                            showToast(err.message || '削除に失敗しました', 'alert-circle', 'text-rose-400');
-                        } finally {
-                            isMutating = false;
-                        }
-                        return;
-                    }
+                () => {
+                    const authPayload = buildAuthPayload();
                     state.expenses = state.expenses.filter(item => item.id !== expenseId);
                     if (document.getElementById('editingExpenseId').value === expenseId) {
                         resetExpenseForm(true);
                     }
                     saveState();
+
+                    if (isCloudMode()) {
+                        enqueueCloudAction(
+                            {
+                                action: 'deleteExpense',
+                                ...authPayload,
+                                expenseId
+                            },
+                            `支払い「${ex.title}」を削除`
+                        );
+                    }
                     renderAll();
                     showToast('支払い記録を削除しました');
                 }
@@ -2113,7 +2376,7 @@
 
             if (footerEl) {
                 footerEl.textContent = isCloudMode()
-                    ? 'Googleスプレッドシートへリアルタイム自動保存｜1円単位切り上げ固定'
+                    ? '即時反映＆スプレッドシート確実同期｜1円単位切り上げ固定'
                     : 'データはブラウザ内に自動保存されます｜1円単位切り上げ固定';
             }
 
@@ -2140,13 +2403,16 @@
             const card = document.getElementById('adminSyncModeCard');
             if (!card) return;
             if (isCloudMode()) {
+                const pendingText = syncQueue.length > 0
+                    ? `未送信キュー：${syncQueue.length}件（バックグラウンド送信中）`
+                    : '即時反映＋バックグラウンド確実同期が有効です';
                 card.className = 'p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-900 text-xs flex items-center justify-between gap-2';
                 card.innerHTML = `
                     <div class="flex items-center gap-2 min-w-0">
                         <i data-lucide="cloud" class="w-4 h-4 text-emerald-600 shrink-0"></i>
                         <div class="min-w-0">
-                            <p class="font-bold">スプレッドシート連携：オン</p>
-                            <p class="text-[11px] text-emerald-700 truncate">全員の変更がリアルタイム同期されます</p>
+                            <p class="font-bold">スプレッドシート連携：オン（高速モード）</p>
+                            <p class="text-[11px] text-emerald-700 truncate">${escapeHtml(pendingText)}</p>
                         </div>
                     </div>
                     <button type="button" onclick="syncFromCloud(true)"
@@ -2180,6 +2446,7 @@
                 '新しい管理者専用URLを発行しますか？（古い管理者URLは使用できなくなります。ブックマークを更新してください）',
                 async () => {
                     if (isCloudMode()) {
+                        if (syncQueue.length > 0) await processSyncQueue(false);
                         isMutating = true;
                         setSyncBadge('syncing', '更新中...');
                         try {
@@ -2187,7 +2454,10 @@
                                 action: 'regenerateAdminKey',
                                 adminKey: appData.adminKey
                             });
+                            clearCloudCache();
                             applyCloudResponse(res, true);
+                            cloudScopeKey = 'admin_' + appData.adminKey;
+                            saveCloudCache();
                             syncBrowserUrlToAdmin();
                             renderAdminUrlBox();
                             showToast('新しい管理者専用URLを発行しました', 'key-round', 'text-amber-400');
@@ -2229,6 +2499,11 @@
         }
 
         function enterSharedPreview(noteId = null) {
+            if (isCloudMode() && syncQueue.length > 0) {
+                showToast('保存処理の完了まで少しお待ちください...', 'clock', 'text-amber-400');
+                processSyncQueue(false);
+                return;
+            }
             const targetNote = noteId
                 ? appData.notes.find(n => n.id === noteId)
                 : getActiveNote();
@@ -2262,6 +2537,9 @@
         }
 
         async function exitSharedPreview() {
+            if (isCloudMode() && syncQueue.length > 0) {
+                await processSyncQueue(false);
+            }
             isSharedView = false;
             isPreviewingShared = false;
             isAdminMode = true;
@@ -2278,7 +2556,7 @@
             restoreDraftIfPresent();
             switchTab(state.activeTab || 'expenses');
             if (isCloudMode()) {
-                await syncFromCloud(false);
+                syncFromCloud(false);
             }
             showToast('管理者画面に戻りました', 'shield-check', 'text-amber-400');
         }
@@ -2291,6 +2569,7 @@
                 `「${note.name}」のURL識別子（?n=${note.shareId}）を新しく作り直しますか？（古い共有URLからはアクセスできなくなります）`,
                 async () => {
                     if (isCloudMode()) {
+                        if (syncQueue.length > 0) await processSyncQueue(false);
                         isMutating = true;
                         setSyncBadge('syncing', '更新中...');
                         try {
@@ -2423,6 +2702,7 @@
                 `ノート「${note.name}」と中のデータをすべて削除しますか？この操作は取り消せません。`,
                 async () => {
                     if (isCloudMode()) {
+                        if (syncQueue.length > 0) await processSyncQueue(false);
                         isMutating = true;
                         setSyncBadge('syncing', '削除中...');
                         try {
@@ -2499,6 +2779,8 @@
                         throw new Error('invalid');
                     }
                     if (isCloudMode()) {
+                        syncQueue = [];
+                        persistSyncQueue();
                         isMutating = true;
                         setSyncBadge('syncing', '復元中...');
                         try {
@@ -2654,20 +2936,41 @@
             toastTimer = setTimeout(() => {
                 toast.classList.add('hidden');
                 toast.classList.remove('flex');
-            }, 2600);
+            }, 2400);
         }
 
         // ==========================================
         // イベントバインド＆初期化
         // ==========================================
         function bindEvents() {
-            // 手動同期ボタン＆タブ復帰時の自動同期
+            // 手動同期・再送信ボタン
             document.getElementById('syncStatusBtn').addEventListener('click', () => syncFromCloud(true));
+            document.getElementById('manualRetryQueueBtn').addEventListener('click', () => processSyncQueue(true));
+
+            // タブ復帰・オンライン復帰時の自動同期／自動再送信
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && isCloudMode()) {
-                    syncFromCloud(false);
+                    if (syncQueue.length > 0) {
+                        processSyncQueue(false);
+                    } else {
+                        syncFromCloud(false);
+                    }
                 }
             });
+            window.addEventListener('online', () => {
+                if (isCloudMode() && syncQueue.length > 0) {
+                    processSyncQueue(true);
+                }
+            });
+
+            // 未送信キューが残っている状態でページを離れようとした場合の安全確認
+            window.addEventListener('beforeunload', (e) => {
+                if (isCloudMode() && (syncQueue.length > 0 || isProcessingQueue)) {
+                    e.preventDefault();
+                    e.returnValue = '';
+                }
+            });
+
             document.getElementById('accessGateRetryBtn').addEventListener('click', () => window.location.reload());
 
             // ノート切替（管理者のみ表示）
@@ -2694,7 +2997,7 @@
             document.getElementById('copyAdminUrlBtn').addEventListener('click', copyAdminUrl);
             document.getElementById('regenerateAdminKeyBtn').addEventListener('click', regenerateAdminUrlKey);
 
-            // 管理者パネル：新規ノート作成
+            // 管理者パネル：新規ノート作成（新規ID発番のため完了待ち）
             document.getElementById('adminCreateNoteForm').addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const input = document.getElementById('adminNewNoteName');
@@ -2703,6 +3006,7 @@
                 if (!name || isMutating) return;
 
                 if (isCloudMode()) {
+                    if (syncQueue.length > 0) await processSyncQueue(false);
                     isMutating = true;
                     btn.disabled = true;
                     setSyncBadge('syncing', '作成中...');
@@ -2756,6 +3060,9 @@
                     `ノート「${state.name}」のメンバー・支払い記録・下書きをすべて空に戻しますか？`,
                     async () => {
                         if (isCloudMode()) {
+                            // 対象ノートの未送信操作を破棄して初期化を確定
+                            syncQueue = syncQueue.filter(q => (q.payload && q.payload.noteId) !== state.id);
+                            persistSyncQueue();
                             isMutating = true;
                             setSyncBadge('syncing', '初期化中...');
                             try {
@@ -2797,90 +3104,71 @@
                 btn.addEventListener('click', () => switchTab(btn.dataset.tab));
             });
 
-            // ノート名（イベント名）編集（クラウド時はデバウンス保存）
+            // ノート名（イベント名）編集（0ms反映＋デバウンス後にキューへ統合）
             document.getElementById('eventNameInput').addEventListener('input', (e) => {
                 const nextName = e.target.value;
+                const targetNoteId = state.id;
                 state.name = nextName;
                 updateHeaderTitle();
                 renderNoteSelector();
+                saveState();
 
-                if (!isCloudMode()) {
-                    saveState();
-                    return;
-                }
+                if (!isCloudMode()) return;
 
                 const savingBadge = document.getElementById('eventNameSavingBadge');
                 if (savingBadge) savingBadge.classList.remove('hidden');
                 if (renameDebounceTimer) clearTimeout(renameDebounceTimer);
-                renameDebounceTimer = setTimeout(async () => {
+                renameDebounceTimer = setTimeout(() => {
                     const trimmed = nextName.trim() || '無題のノート';
-                    isMutating = true;
-                    setSyncBadge('syncing', '保存中...');
-                    try {
-                        const res = await gasPost({
+                    enqueueCloudAction(
+                        {
                             action: 'renameNote',
                             adminKey: appData.adminKey,
-                            noteId: state.id,
+                            noteId: targetNoteId,
                             name: trimmed
-                        });
-                        applyCloudResponse(res, true);
-                    } catch (err) {
-                        setSyncBadge('error');
-                        showToast('ノート名の保存に失敗しました', 'alert-circle', 'text-rose-400');
-                    } finally {
-                        if (savingBadge) savingBadge.classList.add('hidden');
-                        isMutating = false;
-                    }
-                }, 800);
+                        },
+                        `ノート名を「${trimmed}」に変更`,
+                        `renameNote_${targetNoteId}`
+                    );
+                }, 600);
             });
 
-            // メンバー追加
-            document.getElementById('addMemberForm').addEventListener('submit', async (e) => {
+            // メンバー追加（0ms即時反映 ＋ 確実バックグラウンド送信キュー）
+            document.getElementById('addMemberForm').addEventListener('submit', (e) => {
                 e.preventDefault();
                 const input = document.getElementById('newMemberName');
-                const btn = document.getElementById('addMemberBtn');
                 const name = input.value.trim();
-                if (!name || isMutating) return;
+                if (!name) return;
 
                 if (state.members.some(m => m.name === name)) {
                     showToast('同じ名前のメンバーがすでにいます', 'alert-circle', 'text-amber-400');
                     return;
                 }
 
+                const authPayload = buildAuthPayload();
                 const newMember = {
                     id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
                     name,
                     color: pickRandomColor(state.members)
                 };
 
-                if (isCloudMode()) {
-                    isMutating = true;
-                    btn.disabled = true;
-                    setSyncBadge('syncing', '追加中...');
-                    try {
-                        const res = await gasPost({
-                            action: 'addMember',
-                            ...buildAuthPayload(),
-                            member: newMember
-                        });
-                        selectedTargetIds.add(newMember.id);
-                        input.value = '';
-                        applyCloudResponse(res, true);
-                        showToast(`「${name}」を追加しました（過去の支払いには含まれていません）`);
-                    } catch (err) {
-                        setSyncBadge('error');
-                        showToast(err.message || 'メンバー追加に失敗しました', 'alert-circle', 'text-rose-400');
-                    } finally {
-                        btn.disabled = false;
-                        isMutating = false;
-                    }
-                    return;
-                }
-
+                // 即座に画面へ反映して次の入力を待たせない
                 state.members.push(newMember);
                 selectedTargetIds.add(newMember.id);
                 input.value = '';
                 saveState();
+
+                if (isCloudMode()) {
+                    enqueueCloudAction(
+                        {
+                            action: 'addMember',
+                            ...authPayload,
+                            member: newMember
+                        },
+                        `メンバー「${name}」を追加`
+                    );
+                }
+
                 renderAll();
                 showToast(`「${name}」を追加しました（過去の支払いには含まれていません）`);
             });
@@ -2939,10 +3227,9 @@
                 showToast('編集をキャンセルしました');
             });
 
-            // 支払い登録・更新
-            document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+            // 支払い登録・更新（0ms即時反映 ＋ 確実バックグラウンド送信キュー）
+            document.getElementById('expenseForm').addEventListener('submit', (e) => {
                 e.preventDefault();
-                if (isMutating) return;
 
                 const editingId = document.getElementById('editingExpenseId').value;
                 const date = document.getElementById('expenseDate').value || getTodayString();
@@ -2969,6 +3256,8 @@
 
                 hideFormErrors();
 
+                const authPayload = buildAuthPayload();
+                const existingTarget = editingId ? state.expenses.find(ex => ex.id === editingId) : null;
                 const expensePayload = {
                     id: editingId || ('e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
                     date,
@@ -2976,62 +3265,36 @@
                     payerId,
                     amount,
                     participants,
-                    createdAt: Date.now()
+                    createdAt: existingTarget ? (existingTarget.createdAt || Date.now()) : Date.now()
                 };
 
-                if (isCloudMode()) {
-                    const submitBtn = document.getElementById('submitExpenseBtn');
-                    const submitText = document.getElementById('submitExpenseBtnText');
-                    const prevLabel = submitText.textContent;
-                    isMutating = true;
-                    submitBtn.disabled = true;
-                    submitText.textContent = '保存中...';
-                    setSyncBadge('syncing', '保存中...');
-                    try {
-                        const res = await gasPost({
-                            action: editingId ? 'updateExpense' : 'addExpense',
-                            ...buildAuthPayload(),
-                            expense: expensePayload
-                        });
-                        resetExpenseForm(true);
-                        applyCloudResponse(res, false);
-                        showToast(editingId ? '支払い記録を更新しました' : '支払いを記録しました');
-                    } catch (err) {
-                        // 失敗時は下書きを保持したままエラー表示して再試行可能に
-                        saveDraft();
-                        setSyncBadge('error', '保存失敗');
-                        showFormErrors([
-                            'スプレッドシートへの保存に失敗しました（通信状況を確認して再度お試しください）。',
-                            err.message || ''
-                        ].filter(Boolean));
-                    } finally {
-                        submitBtn.disabled = false;
-                        if (submitText.textContent === '保存中...') {
-                            submitText.textContent = prevLabel;
-                        }
-                        isMutating = false;
-                    }
-                    return;
-                }
-
-                if (editingId) {
-                    const target = state.expenses.find(ex => ex.id === editingId);
-                    if (target) {
-                        target.date = date;
-                        target.title = title;
-                        target.payerId = payerId;
-                        target.amount = amount;
-                        target.participants = participants;
-                    }
-                    showToast('支払い記録を更新しました');
+                // 0msで画面を更新し、即座に次の入力が可能に！
+                if (editingId && existingTarget) {
+                    existingTarget.date = date;
+                    existingTarget.title = title;
+                    existingTarget.payerId = payerId;
+                    existingTarget.amount = amount;
+                    existingTarget.participants = participants;
                 } else {
                     state.expenses.push(expensePayload);
-                    showToast('支払いを記録しました');
                 }
 
                 resetExpenseForm(true);
                 saveState();
+
+                if (isCloudMode()) {
+                    enqueueCloudAction(
+                        {
+                            action: editingId ? 'updateExpense' : 'addExpense',
+                            ...authPayload,
+                            expense: expensePayload
+                        },
+                        editingId ? `支払い「${title}」を更新` : `支払い「${title}」を追加`
+                    );
+                }
+
                 renderAll();
+                showToast(editingId ? '支払い記録を更新しました' : '支払いを記録しました');
             });
 
             // 精算タブ：アコーディオン一括開閉＆LINEコピー
@@ -3061,18 +3324,20 @@
             const urlAdminKey = (searchParams.get('admin') || '').trim();
 
             // ==========================================
-            // パターンA：Googleスプレッドシート連携モード（リアルタイム共有）
+            // パターンA：Googleスプレッドシート連携モード（キャッシュ即表示＋確実キュー同期）
             // ==========================================
             if (isCloudMode()) {
                 if (urlShareId) {
-                    // メンバー共有URL（?n=xxxxxxxx）
                     isSharedView = true;
                     isAdminMode = false;
                     isPreviewingShared = false;
-                    showInitialLoader(true);
-                    try {
-                        const data = await gasGet({ action: 'getSharedNote', shareId: urlShareId });
-                        sharedNoteState = normalizeNoteObject(data.note);
+                    cloudScopeKey = 'shared_' + urlShareId;
+                    syncQueue = loadSyncQueue();
+
+                    const cached = loadCloudCache();
+                    if (cached && cached.mode === 'shared' && cached.note && cached.note.shareId === urlShareId) {
+                        // ★ 2回目以降はキャッシュで0秒起動！待ち時間なし
+                        sharedNoteState = normalizeNoteObject(cached.note);
                         state = sharedNoteState;
                         selectedTargetIds = new Set(state.members.map(m => m.id));
                         hideAccessGate();
@@ -3080,8 +3345,34 @@
                         renderAll();
                         restoreDraftIfPresent();
                         switchTab(state.activeTab || 'expenses');
-                        setSyncBadge('ok', `同期済 ${formatTimeHHMM()}`);
                         startCloudPolling();
+
+                        // 裏側で未送信キューの救済 or 最新データ確認を実行
+                        if (syncQueue.length > 0) {
+                            processSyncQueue(false);
+                        } else {
+                            syncFromCloud(false);
+                        }
+                        return;
+                    }
+
+                    // 初回アクセス（キャッシュなし）のみローダー表示
+                    showInitialLoader(true);
+                    try {
+                        const data = await gasGet({ action: 'getSharedNote', shareId: urlShareId });
+                        sharedNoteState = normalizeNoteObject(data.note);
+                        state = sharedNoteState;
+                        selectedTargetIds = new Set(state.members.map(m => m.id));
+                        lastSyncTimeStr = formatTimeHHMM();
+                        saveCloudCache();
+                        hideAccessGate();
+                        updateAdminUI();
+                        renderAll();
+                        restoreDraftIfPresent();
+                        switchTab(state.activeTab || 'expenses');
+                        setSyncBadge('ok', `保存済 ${lastSyncTimeStr}`);
+                        startCloudPolling();
+                        if (syncQueue.length > 0) processSyncQueue(false);
                     } catch (err) {
                         showAccessGate(
                             '精算ノートが見つかりません',
@@ -3096,11 +3387,37 @@
                 }
 
                 if (urlAdminKey) {
-                    // 管理者専用URL（?admin=adm_xxxxxxxxxx）
                     isSharedView = false;
                     isAdminMode = true;
                     isPreviewingShared = false;
                     appData.adminKey = urlAdminKey;
+                    cloudScopeKey = 'admin_' + urlAdminKey;
+                    syncQueue = loadSyncQueue();
+
+                    const cached = loadCloudCache();
+                    if (cached && cached.mode === 'admin' && Array.isArray(cached.notes) && cached.notes.length > 0) {
+                        // ★ 2回目以降はキャッシュで0秒起動！待ち時間なし
+                        appData.notes = cached.notes.map(normalizeNoteObject);
+                        appData.activeNoteId = cached.activeNoteId || appData.notes[0].id;
+                        state = getActiveNote();
+                        selectedTargetIds = new Set(state.members.map(m => m.id));
+                        document.getElementById('eventNameInput').value = state.name || '';
+                        hideAccessGate();
+                        updateAdminUI();
+                        renderAll();
+                        restoreDraftIfPresent();
+                        switchTab(state.activeTab || 'expenses');
+                        startCloudPolling();
+
+                        if (syncQueue.length > 0) {
+                            processSyncQueue(false);
+                        } else {
+                            syncFromCloud(false);
+                        }
+                        return;
+                    }
+
+                    // 初回アクセス（キャッシュなし）のみローダー表示
                     showInitialLoader(true);
                     try {
                         const data = await gasGet({ action: 'getAdminData', adminKey: urlAdminKey });
@@ -3111,6 +3428,7 @@
                         restoreDraftIfPresent();
                         switchTab(state.activeTab || 'expenses');
                         startCloudPolling();
+                        if (syncQueue.length > 0) processSyncQueue(false);
                     } catch (err) {
                         const isAuthErr = err.code === 'UNAUTHORIZED';
                         showAccessGate(
