@@ -81,9 +81,9 @@
 
         <!-- メンバー共有画面プレビュー中バナー（管理者がプレビューした時のみ表示） -->
         <div id="previewModeBanner" class="hidden bg-indigo-950 text-white text-xs px-4 py-2 sticky top-0 z-40">
-            <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="max-w-xl mx-auto flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="px-1.5 py-0.5 rounded bg-indigo-500 text-[10px] font-bold shrink-0">共有画面プレビュー中</span>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-500 text-[10px] font-bold shrink-0">メンバー視点</span>
                     <span id="previewUrlDisplay" class="text-[11px] text-indigo-200 truncate font-mono"></span>
                 </div>
                 <button type="button" id="exitPreviewBtn"
@@ -93,40 +93,47 @@
             </div>
         </div>
 
-        <!-- ヘッダー -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <!-- ヘッダー（ノート切替を統合した1段シンプル構成） -->
+        <header class="bg-white/95 backdrop-blur-xs border-b border-slate-200/80 sticky top-0 z-30">
+            <div class="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
                         <i data-lucide="wallet" class="w-4 h-4"></i>
                     </div>
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
-                            <h1 id="headerMainTitle" class="font-bold text-base text-slate-900 tracking-tight truncate">立て替え精算ノート</h1>
-                            <span id="sharedModeBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">共有中</span>
-                        </div>
-                        <p id="headerSubTitle" class="text-[11px] font-semibold text-slate-400 truncate leading-tight"></p>
+                    <!-- 管理者用：ヘッダー内ノート切替 -->
+                    <div id="headerAdminSelectWrap" class="relative min-w-0 flex-1 max-w-[210px]">
+                        <select id="noteSelector"
+                            class="w-full appearance-none pl-2.5 pr-7 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/70 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 truncate cursor-pointer transition-colors">
+                            <!-- JSで描画 -->
+                        </select>
+                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                     </div>
+                    <!-- メンバー共有用：ノート名のみ表示 -->
+                    <h1 id="headerMainTitle" class="hidden font-bold text-base text-slate-900 tracking-tight truncate">立て替え精算ノート</h1>
                 </div>
 
-                <!-- 右側コントロール（リアルタイム同期バッジ ＋ 管理者パネル） -->
+                <!-- 右側コントロール（同期ステータス ＋ 管理者アイコンボタン） -->
                 <div class="flex items-center gap-1.5 shrink-0">
                     <!-- スプレッドシート同期ステータス（クラウド連携時のみ表示） -->
                     <button type="button" id="syncStatusBtn"
-                        class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600 transition-colors"
-                        title="タップして最新データを手動同期／未送信分を再送信">
+                        class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-[11px] font-semibold text-slate-500 transition-colors"
+                        title="タップして最新同期／未送信分を再送信">
                         <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span id="syncStatusText" class="hidden sm:inline">同期済</span>
+                        <span id="syncStatusText" class="hidden sm:inline">保存済</span>
                         <i id="syncStatusIcon" data-lucide="refresh-cw" class="w-3 h-3 text-slate-400 shrink-0"></i>
                     </button>
 
                     <!-- 管理者コントロール（共有URLで開いた場合は完全に非表示） -->
                     <div id="adminControlsWrap" class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" id="quickShareUrlBtn"
+                            class="p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors"
+                            title="このノートの共有URLをコピー">
+                            <i data-lucide="link" class="w-4 h-4"></i>
+                        </button>
                         <button type="button" id="openAdminPanelBtn"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition-colors">
-                            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-600"></i>
-                            <span class="hidden sm:inline">管理パネル</span>
-                            <span class="sm:hidden">管理</span>
+                            class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                            title="管理パネル">
+                            <i data-lucide="settings" class="w-4 h-4"></i>
                         </button>
                     </div>
                 </div>
@@ -134,7 +141,7 @@
 
             <!-- 未送信・再送信バー（通信失敗やオフラインで未同期が残った場合のみ表示） -->
             <div id="syncRetryBar" class="hidden bg-rose-50 border-t border-rose-200 px-4 py-2">
-                <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-rose-800">
+                <div class="max-w-xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-rose-800">
                     <div class="flex items-center gap-1.5 min-w-0">
                         <i data-lucide="wifi-off" class="w-3.5 h-3.5 text-rose-600 shrink-0"></i>
                         <span id="syncRetryMessage" class="font-bold truncate">未送信の変更が端末に保護されています</span>
@@ -146,108 +153,74 @@
                 </div>
             </div>
 
-            <!-- ノート切替バー（管理者URLでのアクセス中のみ表示：他のメンバーには全ノートを見せない） -->
-            <div id="adminNoteBar" class="hidden max-w-2xl mx-auto px-4 pb-2 flex flex-wrap items-center gap-1.5">
-                <div class="relative flex-1 min-w-[160px]">
-                    <i data-lucide="book-open" class="w-3.5 h-3.5 text-indigo-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                    <select id="noteSelector"
-                        class="w-full pl-8 pr-8 py-1.5 bg-amber-50/70 border border-amber-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all truncate">
-                        <!-- JSで描画 -->
-                    </select>
-                </div>
-                <button type="button" id="quickShareUrlBtn"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition-colors shrink-0"
-                    title="このノート専用の共有URLをコピー">
-                    <i data-lucide="link" class="w-3.5 h-3.5"></i>
-                    共有URL
-                </button>
-                <button type="button" id="quickPreviewSharedBtn"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0"
-                    title="メンバーにどう見えるか確認">
-                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                    <span class="hidden sm:inline">メンバー視点</span>
-                </button>
-                <button type="button" id="quickNewNoteBtn"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors shrink-0">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    <span class="hidden sm:inline">新規</span>
-                </button>
-            </div>
-
             <!-- タブナビゲーション -->
-            <nav class="max-w-2xl mx-auto px-4 pb-2.5">
-                <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+            <nav class="max-w-xl mx-auto px-4 pb-2.5">
+                <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
                     <button type="button" data-tab="members"
                         class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
-                        <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">1</span>
                         <span>メンバー</span>
-                        <span id="tabBadgeMembers" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
+                        <span id="tabBadgeMembers" class="text-[11px] opacity-70">0</span>
                     </button>
                     <button type="button" data-tab="expenses"
                         class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
-                        <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">2</span>
-                        <span>支払い記録</span>
-                        <span id="tabBadgeExpenses" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-bold">0</span>
+                        <span>支払い</span>
+                        <span id="tabBadgeExpenses" class="text-[11px] opacity-70">0</span>
                     </button>
                     <button type="button" data-tab="settlement"
                         class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all">
-                        <span class="tab-step w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-slate-200 text-slate-600">3</span>
-                        <span>精算結果</span>
+                        <span>精算</span>
                     </button>
                 </div>
             </nav>
         </header>
 
         <!-- メインコンテンツ -->
-        <main class="max-w-2xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+        <main class="max-w-xl w-full mx-auto px-4 py-5 flex-1 space-y-4">
 
             <!-- タブ1: メンバー管理 -->
             <section id="tab-members" class="tab-panel hidden space-y-4 fade-in">
                 <!-- ノート名設定（共有URLで開いた場合は非表示） -->
-                <div id="eventNameCard" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div id="eventNameCard" class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
                     <div class="flex items-center justify-between mb-1.5">
-                        <label for="eventNameInput" class="block text-xs font-bold text-slate-500">現在のノート名（イベント名）</label>
-                        <span id="eventNameSavingBadge" class="hidden text-[10px] font-bold text-indigo-600">保存予約中...</span>
+                        <label for="eventNameInput" class="block text-xs font-bold text-slate-500">イベント名</label>
+                        <span id="eventNameSavingBadge" class="hidden text-[10px] font-bold text-indigo-600">保存中...</span>
                     </div>
-                    <input type="text" id="eventNameInput" placeholder="例：冬の旅行、ホームパーティ"
+                    <input type="text" id="eventNameInput" placeholder="例：冬の旅行"
                         class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
                 </div>
 
                 <!-- メンバー追加・一覧 -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-                    <div class="flex items-center justify-between mb-1">
-                        <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                            <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
                             参加メンバー
+                            <span id="memberCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">0人</span>
                         </h2>
-                        <span id="memberCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">0人</span>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-3">旅行やパーティに参加するメンバーを追加してください。</p>
-
-                    <!-- 途中追加時の挙動の明記 -->
-                    <div class="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2 leading-relaxed">
-                        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
-                        <span>※後からメンバーを追加しても、過去の支払いには自動で含まれません。含めたい場合は『支払い記録』の編集から対象に追加してください。</span>
+                        <button type="button" onclick="toggleHint('memberHint')"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                            title="ヒントを見る">
+                            <i data-lucide="help-circle" class="w-4 h-4"></i>
+                        </button>
                     </div>
 
-                    <p class="text-[11px] text-slate-400 mb-3 flex items-center gap-1">
-                        <i data-lucide="palette" class="w-3.5 h-3.5"></i>
-                        メンバーの色バッジをタップするとランダムで色を変更できます
-                    </p>
+                    <!-- 普段は閉じているミニヒント -->
+                    <div id="memberHint" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1 leading-relaxed fade-in">
+                        <p>・色アイコンをタップするとランダムに色を変更できます。</p>
+                        <p>・後から追加したメンバーは過去の支払いには自動で含まれません（必要なら支払いの編集から追加）。</p>
+                    </div>
 
                     <!-- メンバー追加フォーム -->
-                    <form id="addMemberForm" class="flex gap-2 mb-4">
-                        <input type="text" id="newMemberName" placeholder="名前を入力（例：たろう）" autocomplete="off"
+                    <form id="addMemberForm" class="flex gap-2">
+                        <input type="text" id="newMemberName" placeholder="名前を入力" autocomplete="off"
                             class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
                         <button type="submit" id="addMemberBtn"
-                            class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all shrink-0 flex items-center gap-1">
-                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 active:scale-[0.98] text-white text-sm font-bold rounded-xl transition-all shrink-0">
                             追加
                         </button>
                     </form>
 
                     <!-- メンバー一覧 -->
-                    <div id="memberList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div id="memberList" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <!-- JSで描画 -->
                     </div>
                 </div>
@@ -256,62 +229,50 @@
             <!-- タブ2: 支払い記録 -->
             <section id="tab-expenses" class="tab-panel hidden space-y-5 fade-in">
                 <!-- 支出入力フォーム -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-                    <div class="flex items-center justify-between mb-3">
-                        <h2 id="expenseFormTitle" class="font-bold text-slate-900 text-base flex items-center gap-2">
-                            <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
-                            支払いを記録する
-                        </h2>
-                        <button type="button" id="cancelEditBtn"
-                            class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
-                            編集をキャンセル
-                        </button>
-                    </div>
-
-                    <!-- 下書き復元通知バー -->
-                    <div id="draftNoticeBar" class="hidden mb-3 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs flex items-center justify-between gap-2">
-                        <span class="flex items-center gap-1.5 font-medium">
-                            <i data-lucide="save" class="w-3.5 h-3.5 text-sky-600 shrink-0"></i>
-                            入力途中の下書きを自動保存・復元しています
-                        </span>
-                        <button type="button" id="discardDraftBtn"
-                            class="text-[11px] font-bold text-sky-700 hover:text-sky-900 underline shrink-0">
-                            クリア
-                        </button>
+                <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 id="expenseFormTitle" class="font-bold text-slate-900 text-sm">支払いを追加</h2>
+                        <div class="flex items-center gap-1.5">
+                            <!-- コンパクトな下書きバッジ -->
+                            <div id="draftNoticeBar" class="hidden items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-700 text-[11px] font-bold">
+                                <span>下書き</span>
+                                <button type="button" id="discardDraftBtn" class="text-sky-600 hover:text-sky-900 underline">クリア</button>
+                            </div>
+                            <button type="button" id="cancelEditBtn"
+                                class="hidden text-xs font-bold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors">
+                                キャンセル
+                            </button>
+                        </div>
                     </div>
 
                     <!-- バリデーションエラー表示 -->
-                    <div id="expenseFormErrors" class="hidden mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
-                        <p class="font-bold flex items-center gap-1.5">
-                            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-                            内容を確認してください（入力中のデータは保持されています）
-                        </p>
-                        <ul id="expenseFormErrorList" class="list-disc list-inside pl-1 space-y-0.5"></ul>
+                    <div id="expenseFormErrors" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                        <ul id="expenseFormErrorList" class="list-disc list-inside space-y-0.5 font-medium"></ul>
                     </div>
 
-                    <form id="expenseForm" class="space-y-3.5" novalidate>
+                    <form id="expenseForm" class="space-y-3" novalidate>
                         <input type="hidden" id="editingExpenseId" value="">
 
-                        <!-- 1. 日付（後日入力を考慮して最上段） -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- 1. 日付・払った人 -->
+                        <div class="grid grid-cols-2 gap-2.5">
                             <div>
-                                <label for="expenseDate" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
+                                <label for="expenseDate" class="block text-[11px] font-bold text-slate-500 mb-1">日付</label>
                                 <input type="date" id="expenseDate"
-                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
                             </div>
                             <div>
-                                <label for="payerDropdownBtn" class="block text-xs font-bold text-slate-600 mb-1">支払った人</label>
+                                <label for="payerDropdownBtn" class="block text-[11px] font-bold text-slate-500 mb-1">払った人</label>
                                 <input type="hidden" id="expensePayer" value="">
                                 <div id="payerDropdownWrap" class="relative">
                                     <button type="button" id="payerDropdownBtn" aria-haspopup="listbox" aria-expanded="false"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                                        <span id="payerDropdownLabel" class="flex items-center gap-2 min-w-0 truncate">
+                                        class="w-full px-3 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                                        <span id="payerDropdownLabel" class="flex items-center gap-1.5 min-w-0 truncate">
                                             <!-- JSで描画 -->
                                         </span>
                                         <i id="payerDropdownChevron" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-150"></i>
                                     </button>
                                     <div id="payerDropdownMenu" role="listbox"
-                                        class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 max-h-60 overflow-y-auto fade-in">
+                                        class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1 max-h-60 overflow-y-auto fade-in">
                                         <!-- JSで描画 -->
                                     </div>
                                 </div>
@@ -319,14 +280,14 @@
                         </div>
 
                         <!-- 2. 内容・金額 -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
-                                <label for="expenseTitle" class="block text-xs font-bold text-slate-600 mb-1">内容・品目</label>
-                                <input type="text" id="expenseTitle" placeholder="例：スーパー買い出し、高速代" autocomplete="off"
+                                <label for="expenseTitle" class="block text-[11px] font-bold text-slate-500 mb-1">内容</label>
+                                <input type="text" id="expenseTitle" placeholder="例：食材買い出し" autocomplete="off"
                                     class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
                             </div>
                             <div>
-                                <label for="expenseAmount" class="block text-xs font-bold text-slate-600 mb-1">金額（円）</label>
+                                <label for="expenseAmount" class="block text-[11px] font-bold text-slate-500 mb-1">金額</label>
                                 <div class="relative">
                                     <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">¥</span>
                                     <input type="number" id="expenseAmount" inputmode="numeric" min="1" step="1" placeholder="0"
@@ -338,156 +299,133 @@
                         <!-- 3. 対象メンバー -->
                         <div>
                             <div class="flex items-center justify-between mb-1.5">
-                                <label class="text-xs font-bold text-slate-600">割り勘の対象メンバー</label>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" id="selectAllTargetsBtn"
-                                        class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors">
-                                        全員選択
-                                    </button>
-                                    <button type="button" id="clearAllTargetsBtn"
-                                        class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">
-                                        解除
-                                    </button>
+                                <span class="text-[11px] font-bold text-slate-500">対象</span>
+                                <div class="flex items-center gap-2 text-[11px] font-bold">
+                                    <button type="button" id="selectAllTargetsBtn" class="text-indigo-600 hover:underline">全員</button>
+                                    <span class="text-slate-300">/</span>
+                                    <button type="button" id="clearAllTargetsBtn" class="text-slate-400 hover:text-slate-600">解除</button>
                                 </div>
                             </div>
-                            <div id="targetMembersContainer" class="flex flex-wrap gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div id="targetMembersContainer" class="flex flex-wrap gap-1.5">
                                 <!-- JSで描画 -->
                             </div>
                         </div>
 
                         <!-- プレビュー＆登録ボタン -->
-                        <div class="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <p id="formPerPersonPreview" class="text-xs font-semibold text-slate-500">
-                                1人あたり：—（1円単位切り上げ）
-                            </p>
+                        <div class="pt-1 flex items-center justify-between gap-3">
+                            <p id="formPerPersonPreview" class="text-xs font-bold text-indigo-600"></p>
                             <button type="submit" id="submitExpenseBtn"
-                                class="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5">
-                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                                <span id="submitExpenseBtnText">支払いを追加</span>
+                                class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-xs transition-all ml-auto shrink-0">
+                                <span id="submitExpenseBtnText">追加する</span>
                             </button>
                         </div>
                     </form>
                 </div>
 
                 <!-- 支払い履歴一覧 -->
-                <div class="space-y-3">
+                <div class="space-y-2.5">
                     <div class="flex items-center justify-between px-1">
-                        <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                            <i data-lucide="list" class="w-4 h-4 text-slate-500"></i>
-                            記録された支払い
-                            <span id="expenseCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">0件</span>
+                        <h3 class="font-bold text-slate-500 text-xs">
+                            履歴（<span id="expenseCountBadge">0件</span>）
                         </h3>
-                        <p class="text-xs font-bold text-slate-600">
-                            合計 <span id="expenseTotalBadge" class="text-sm text-slate-900">¥0</span>
+                        <p class="text-xs font-bold text-slate-700">
+                            計 <span id="expenseTotalBadge" class="text-sm text-slate-900">¥0</span>
                         </p>
                     </div>
-                    <div id="expenseList" class="space-y-2.5">
+                    <div id="expenseList" class="space-y-2">
                         <!-- JSで描画 -->
                     </div>
                 </div>
             </section>
 
             <!-- タブ3: 精算結果 -->
-            <section id="tab-settlement" class="tab-panel hidden space-y-5 fade-in">
-                <!-- サマリーカード -->
-                <div class="grid grid-cols-3 gap-2.5">
-                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
-                        <p class="text-[11px] font-bold text-slate-400 mb-1">支出合計</p>
-                        <p id="summaryTotalAmount" class="font-extrabold text-base sm:text-lg text-slate-900 truncate">¥0</p>
+            <section id="tab-settlement" class="tab-panel hidden space-y-4 fade-in">
+                <!-- コンパクトなサマリーバー -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 shadow-2xs flex items-center justify-between gap-2">
+                    <div>
+                        <p class="text-[11px] font-bold text-slate-400">支出合計</p>
+                        <div class="flex items-baseline gap-2">
+                            <p id="summaryTotalAmount" class="font-extrabold text-xl text-slate-900 tracking-tight">¥0</p>
+                            <span id="summaryExpenseCount" class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">0件</span>
+                        </div>
                     </div>
-                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
-                        <p class="text-[11px] font-bold text-slate-400 mb-1">支払い件数</p>
-                        <p id="summaryExpenseCount" class="font-extrabold text-base sm:text-lg text-slate-900">0件</p>
-                    </div>
-                    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
-                        <p class="text-[11px] font-bold text-slate-400 mb-1">切り上げ差額</p>
-                        <p id="summarySurplusAmount" class="font-extrabold text-base sm:text-lg text-emerald-600">+¥0</p>
+                    <div class="text-right">
+                        <button type="button" onclick="toggleHint('roundingHint')"
+                            class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full hover:bg-emerald-100 transition-colors">
+                            <span id="summarySurplusAmount">1円切上</span>
+                            <i data-lucide="help-circle" class="w-3 h-3 opacity-70"></i>
+                        </button>
                     </div>
                 </div>
-
-                <div id="surplusNoticeBox" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2 leading-relaxed">
-                    <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                    <span>各支払いを1円単位で切り上げ計算しているため、合計の切り上げ差額はそれぞれの立替者側へ自動的に調整されています。</span>
+                <!-- 普段は閉じている切り上げ補足 -->
+                <div id="roundingHint" class="hidden px-3.5 py-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px] text-emerald-800 fade-in">
+                    各支払いを1円単位で切り上げ計算しています。発生した差額は立替者側へ自動調整されます。
                 </div>
 
-                <!-- 精算プラン（誰が誰にいくら渡すか） -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                            <i data-lucide="arrow-left-right" class="w-4 h-4 text-emerald-600"></i>
-                            精算プラン（誰が誰に払うか）
-                        </h2>
-                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">1円切り上げ固定</span>
-                    </div>
-                    <div id="transferList" class="space-y-2.5">
+                <!-- 精算プラン -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-2.5">
+                    <h2 class="font-bold text-slate-900 text-sm">精算プラン</h2>
+                    <div id="transferList" class="space-y-2">
                         <!-- JSで描画 -->
                     </div>
                 </div>
 
-                <!-- メンバー別 負担内訳詳細モード（アコーディオン） -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-                                <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-600"></i>
-                                メンバー別・項目ごとの負担内訳
-                            </h2>
-                            <p class="text-[11px] text-slate-500 mt-0.5">各メンバーをタップすると「割った後の負担額」を項目別に確認できます</p>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" id="expandAllDetailsBtn"
-                                class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
-                                すべて開く
-                            </button>
-                            <button type="button" id="collapseAllDetailsBtn"
-                                class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
-                                すべて閉じる
-                            </button>
-                        </div>
-                    </div>
-                    <div id="memberBreakdownList" class="space-y-2.5">
-                        <!-- JSで描画 -->
-                    </div>
-                </div>
-
-                <!-- LINEシェア機能 -->
-                <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                                <i data-lucide="share-2" class="w-4 h-4"></i>
-                            </div>
-                            <div>
-                                <h3 class="font-bold text-sm">精算結果をLINE等でシェア</h3>
-                                <p class="text-[11px] text-slate-400">読みやすく整形してクリップボードへコピーします</p>
-                            </div>
-                        </div>
-                    </div>
-                    <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                <!-- シェア操作 -->
+                <div class="space-y-3">
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none px-1">
                         <input type="checkbox" id="includeMemberTotalsCheckbox" checked
-                            class="w-4 h-4 rounded accent-emerald-500">
+                            class="w-4 h-4 rounded accent-emerald-600">
                         <span>各自の負担合計もテキストに含める</span>
                     </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <button type="button" id="copyLineBtn"
-                            class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
-                            <i data-lucide="copy" class="w-4 h-4"></i>
-                            精算テキストをコピー
-                        </button>
+                    <button type="button" id="copyLineBtn"
+                        class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20">
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        精算結果をコピー
+                    </button>
+                    <div class="text-center">
                         <button type="button" id="copyCurrentShareUrlBtn"
-                            class="w-full py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2">
-                            <i data-lucide="link" class="w-4 h-4 text-emerald-400"></i>
-                            <span id="copyCurrentShareUrlText">このノートの共有URLコピー</span>
+                            class="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 underline underline-offset-4 py-1 transition-colors">
+                            <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                            <span id="copyCurrentShareUrlText">共有URLをコピー</span>
                         </button>
+                    </div>
+                </div>
+
+                <!-- 個人別の内訳（初期表示は閉じた状態） -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                    <button type="button" onclick="toggleBreakdownSection()"
+                        class="w-full p-4 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors text-left">
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-bold text-slate-900 text-sm">個人別の内訳</h2>
+                            <span id="breakdownMemberCount" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">0人</span>
+                        </div>
+                        <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-500">
+                            <span id="breakdownToggleLabel">表示する</span>
+                            <i id="breakdownToggleIcon" data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                        </span>
+                    </button>
+                    <div id="breakdownSectionBody" class="hidden px-4 pb-4 pt-1 border-t border-slate-100 space-y-2.5 fade-in">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5">
+                            <button type="button" id="toggleAllDetailsBtn"
+                                class="text-[11px] font-bold text-indigo-600 hover:underline">
+                                すべて開く
+                            </button>
+                            <button type="button" id="copyLineWithBreakdownBtn"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold transition-colors">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                内訳つきでまとめてコピー
+                            </button>
+                        </div>
+                        <div id="memberBreakdownList" class="space-y-2">
+                            <!-- JSで描画 -->
+                        </div>
                     </div>
                 </div>
             </section>
         </main>
 
-        <!-- フッター -->
-        <footer id="appFooterText" class="max-w-2xl w-full mx-auto px-4 py-6 text-center text-[11px] text-slate-400">
-            データはブラウザ内に自動保存されます｜1円単位切り上げ固定
-        </footer>
+        <!-- フッター余白 -->
+        <footer id="appFooterText" class="h-6"></footer>
     </div>
 
     <!-- カスタム確認モーダル（alert/confirm代替） -->
@@ -513,19 +451,11 @@
         </div>
     </div>
 
-    <!-- 管理者パネルモーダル（URLで切り分け・パスキー不要） -->
-    <div id="adminPanelModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4">
-        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-lg w-full max-h-[88vh] flex flex-col fade-in">
-            <div class="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-                <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
-                        <i data-lucide="shield-check" class="w-4 h-4"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-bold text-slate-900 text-sm">管理者パネル</h3>
-                        <p id="adminPanelModeDesc" class="text-[11px] text-slate-500">URLで切り分け（パスキー不要）｜全ノート管理</p>
-                    </div>
-                </div>
+    <!-- 管理者パネルモーダル（シンプル構成） -->
+    <div id="adminPanelModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-xs sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full max-h-[85vh] flex flex-col fade-in">
+            <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <h3 class="font-bold text-slate-900 text-sm">管理パネル</h3>
                 <button type="button" id="closeAdminPanelBtn" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
@@ -537,44 +467,31 @@
                     <!-- JSで描画 -->
                 </div>
 
-                <!-- 管理者専用URL（ブックマーク用・メンバーには教えない） -->
-                <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <h4 class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                            <i data-lucide="key-round" class="w-3.5 h-3.5 text-amber-600"></i>
-                            管理者専用URL（自分用・ブックマーク推奨）
-                        </h4>
-                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-900">パスキー不要</span>
-                    </div>
-                    <p class="text-[11px] text-amber-800/90 leading-relaxed">
-                        このURLから開くと全ノートを管理できます。メンバーへは下の「共有URL」だけを渡してください。
-                    </p>
+                <!-- 管理者専用URL -->
+                <div class="space-y-1.5">
+                    <p class="text-xs font-bold text-slate-500">管理者URL（自分用）</p>
                     <div class="flex items-center gap-1.5">
-                        <code id="adminUrlDisplay" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200 text-[11px] font-mono text-slate-700 truncate"></code>
+                        <code id="adminUrlDisplay" class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600 truncate"></code>
                         <button type="button" id="copyAdminUrlBtn"
-                            class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors">
-                            <i data-lucide="copy" class="w-3 h-3"></i>
+                            class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition-colors">
                             コピー
                         </button>
                         <button type="button" id="regenerateAdminKeyBtn"
-                            class="p-1.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-200 text-amber-700 shrink-0 transition-colors"
+                            class="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 shrink-0 transition-colors"
                             title="管理者URLキーを再発行">
-                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                         </button>
                     </div>
                 </div>
 
                 <!-- ノート管理 -->
-                <div class="space-y-2.5">
-                    <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
-                        立て替え精算ノートの管理
-                    </h4>
+                <div class="space-y-2">
+                    <p class="text-xs font-bold text-slate-500">ノート一覧</p>
                     <form id="adminCreateNoteForm" class="flex gap-2">
-                        <input type="text" id="adminNewNoteName" placeholder="新しいノート名（例：夏フェス）"
+                        <input type="text" id="adminNewNoteName" placeholder="新しいノート名"
                             class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
-                        <button type="submit" id="adminCreateNoteBtn" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shrink-0">
-                            + 作成
+                        <button type="submit" id="adminCreateNoteBtn" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shrink-0">
+                            作成
                         </button>
                     </form>
                     <div id="adminNoteList" class="space-y-2">
@@ -582,56 +499,29 @@
                     </div>
                 </div>
 
-                <!-- エクスポート・インポート -->
-                <div class="space-y-2.5 pt-3 border-t border-slate-100">
-                    <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                        データ出力・バックアップ
-                    </h4>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <!-- データ操作・初期化 -->
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                    <p class="text-xs font-bold text-slate-500">データ操作</p>
+                    <div class="grid grid-cols-2 gap-2">
                         <button type="button" id="exportCsvBtn"
-                            class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                            現在のノートをCSV出力
+                            class="py-2.5 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors">
+                            CSV出力
                         </button>
                         <button type="button" id="exportJsonBtn"
-                            class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-                            <i data-lucide="file-json" class="w-4 h-4"></i>
-                            全データをJSON出力
+                            class="py-2.5 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors">
+                            JSON出力
                         </button>
                     </div>
                     <label class="w-full py-2.5 px-3 rounded-xl border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-                        <i data-lucide="upload" class="w-4 h-4"></i>
-                        JSONバックアップを読み込む（復元）
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        JSONバックアップから復元
                         <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden">
                     </label>
-                </div>
-
-                <!-- 現在のノートのリセット -->
-                <div class="space-y-2.5 pt-3 border-t border-slate-100">
-                    <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                        危険な操作
-                    </h4>
                     <button type="button" id="openResetModalBtn"
-                        class="w-full py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        現在のノートの支払い・メンバーを初期化
+                        class="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors">
+                        現在のノートを初期化
                     </button>
                 </div>
-
-                <!-- URL切り分けに関する補足 -->
-                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed flex items-start gap-2">
-                    <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
-                    <span id="adminUrlNoteHelp">入力や編集は0秒で即座に画面へ反映され、裏側の送信キューでスプレッドシートへ確実に1件ずつ保存されます。万が一電波が切れても端末内に自動保護され、復帰時に再送信されます。</span>
-                </div>
-            </div>
-
-            <div class="p-4 border-t border-slate-200 shrink-0">
-                <button type="button" id="closeAdminPanelFooterBtn"
-                    class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors">
-                    閉じる
-                </button>
             </div>
         </div>
     </div>
@@ -1423,6 +1313,7 @@
         let sharedNoteState = null;
         let selectedTargetIds = new Set();
         let expandedMemberIds = new Set();
+        let breakdownSectionOpen = false;
         let confirmCallback = null;
         let toastTimer = null;
         let pollTimer = null;
@@ -1524,22 +1415,23 @@
         // ==========================================
         // ヘッダー・ノート切替・タブ切替
         // ==========================================
+        function toggleHint(id) {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('hidden');
+        }
+
         function updateHeaderTitle() {
             const mainTitle = document.getElementById('headerMainTitle');
-            const subTitle = document.getElementById('headerSubTitle');
-            const sharedBadge = document.getElementById('sharedModeBadge');
+            const adminSelectWrap = document.getElementById('headerAdminSelectWrap');
             const noteName = (state && state.name ? state.name.trim() : '') || '無題のノート';
 
-            if (isSharedView) {
-                if (mainTitle) mainTitle.textContent = noteName;
-                if (subTitle) subTitle.textContent = isCloudMode()
-                    ? 'リアルタイム共有中（スプレッドシート連携）'
-                    : '共有中の立て替え精算ノート';
-                if (sharedBadge) sharedBadge.classList.remove('hidden');
+            if (mainTitle) mainTitle.textContent = noteName;
+            if (isSharedView || !isAdminMode) {
+                if (adminSelectWrap) adminSelectWrap.classList.add('hidden');
+                if (mainTitle) mainTitle.classList.remove('hidden');
             } else {
-                if (mainTitle) mainTitle.textContent = '立て替え精算ノート';
-                if (subTitle) subTitle.textContent = noteName;
-                if (sharedBadge) sharedBadge.classList.add('hidden');
+                if (adminSelectWrap) adminSelectWrap.classList.remove('hidden');
+                if (mainTitle) mainTitle.classList.add('hidden');
             }
         }
 
@@ -1547,9 +1439,8 @@
             const selector = document.getElementById('noteSelector');
             if (!selector) return;
             selector.innerHTML = appData.notes.map(n => {
-                const count = (n.expenses || []).length;
                 const selected = n.id === appData.activeNoteId ? 'selected' : '';
-                return `<option value="${escapeHtml(n.id)}" ${selected}>${escapeHtml(n.name || '無題のノート')}（${count}件）</option>`;
+                return `<option value="${escapeHtml(n.id)}" ${selected}>${escapeHtml(n.name || '無題のノート')}</option>`;
             }).join('');
         }
 
@@ -1559,6 +1450,7 @@
             appData.activeNoteId = target.id;
             state = getActiveNote();
             expandedMemberIds.clear();
+            breakdownSectionOpen = false;
             const eventNameInput = document.getElementById('eventNameInput');
             if (eventNameInput) eventNameInput.value = state.name || '';
             hideFormErrors();
@@ -1581,21 +1473,12 @@
 
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 const isActive = btn.dataset.tab === nextTab;
-                const step = btn.querySelector('.tab-step');
                 if (isActive) {
-                    btn.classList.add('bg-white', 'text-indigo-700', 'shadow-sm');
+                    btn.classList.add('bg-white', 'text-indigo-700', 'shadow-2xs');
                     btn.classList.remove('text-slate-500', 'hover:text-slate-800');
-                    if (step) {
-                        step.classList.add('bg-indigo-600', 'text-white');
-                        step.classList.remove('bg-slate-200', 'text-slate-600');
-                    }
                 } else {
-                    btn.classList.remove('bg-white', 'text-indigo-700', 'shadow-sm');
+                    btn.classList.remove('bg-white', 'text-indigo-700', 'shadow-2xs');
                     btn.classList.add('text-slate-500', 'hover:text-slate-800');
-                    if (step) {
-                        step.classList.remove('bg-indigo-600', 'text-white');
-                        step.classList.add('bg-slate-200', 'text-slate-600');
-                    }
                 }
             });
 
@@ -1636,10 +1519,16 @@
 
             if (hasContent) {
                 persistLocalDraft({ editingId, date, title, payerId, amount, participants });
-                if (noticeBar) noticeBar.classList.remove('hidden');
+                if (noticeBar) {
+                    noticeBar.classList.remove('hidden');
+                    noticeBar.classList.add('inline-flex');
+                }
             } else {
                 persistLocalDraft(null);
-                if (noticeBar) noticeBar.classList.add('hidden');
+                if (noticeBar) {
+                    noticeBar.classList.add('hidden');
+                    noticeBar.classList.remove('inline-flex');
+                }
             }
         }
 
@@ -1667,18 +1556,24 @@
                 selectedTargetIds = new Set(validParticipants);
 
                 if (draft.editingId) {
-                    formTitle.innerHTML = '<i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i> 支払い記録を編集';
-                    submitText.textContent = '変更を保存';
+                    formTitle.textContent = '支払いを編集';
+                    submitText.textContent = '保存する';
                     cancelEditBtn.classList.remove('hidden');
                 } else {
-                    formTitle.innerHTML = '<i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i> 支払いを記録する';
-                    submitText.textContent = '支払いを追加';
+                    formTitle.textContent = '支払いを追加';
+                    submitText.textContent = '追加する';
                     cancelEditBtn.classList.add('hidden');
                 }
-                if (noticeBar) noticeBar.classList.remove('hidden');
+                if (noticeBar) {
+                    noticeBar.classList.remove('hidden');
+                    noticeBar.classList.add('inline-flex');
+                }
             } else {
                 resetExpenseForm(false);
-                if (noticeBar) noticeBar.classList.add('hidden');
+                if (noticeBar) {
+                    noticeBar.classList.add('hidden');
+                    noticeBar.classList.remove('inline-flex');
+                }
             }
 
             renderTargetCheckboxes();
@@ -1693,14 +1588,18 @@
             document.getElementById('expenseAmount').value = '';
             selectedTargetIds = new Set(state.members.map(m => m.id));
 
-            document.getElementById('expenseFormTitle').innerHTML = '<i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i> 支払いを記録する';
-            document.getElementById('submitExpenseBtnText').textContent = '支払いを追加';
+            document.getElementById('expenseFormTitle').textContent = '支払いを追加';
+            document.getElementById('submitExpenseBtnText').textContent = '追加する';
             document.getElementById('cancelEditBtn').classList.add('hidden');
             hideFormErrors();
 
             if (clearSavedDraft) {
                 persistLocalDraft(null);
-                document.getElementById('draftNoticeBar').classList.add('hidden');
+                const noticeBar = document.getElementById('draftNoticeBar');
+                if (noticeBar) {
+                    noticeBar.classList.add('hidden');
+                    noticeBar.classList.remove('inline-flex');
+                }
             }
 
             renderExpenseFormSelects();
@@ -1724,8 +1623,8 @@
 
             if (count === 0) {
                 list.innerHTML = `
-                    <div class="col-span-full py-8 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
-                        まだメンバーが登録されていません。<br>上の入力欄から参加メンバーを追加してください。
+                    <div class="col-span-full py-6 text-center text-xs text-slate-400">
+                        メンバーを追加してください
                     </div>
                 `;
                 return;
@@ -1753,8 +1652,8 @@
                         </div>
                         <button type="button" onclick="deleteMember('${escapeHtml(m.id)}')"
                             class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
-                            title="メンバーを削除">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            title="削除">
+                            <i data-lucide="x" class="w-4 h-4"></i>
                         </button>
                     </div>
                 `;
@@ -1874,8 +1773,8 @@
                 payerInput.value = '';
                 btn.disabled = true;
                 btn.removeAttribute('style');
-                btn.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-sm font-bold flex items-center justify-between gap-2 cursor-not-allowed transition-all';
-                label.innerHTML = '<span class="truncate">先にメンバーを追加してください</span>';
+                btn.className = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-sm font-bold flex items-center justify-between gap-2 cursor-not-allowed transition-all';
+                label.innerHTML = '<span class="truncate">未登録</span>';
                 if (chevron) chevron.className = 'w-4 h-4 shrink-0 text-slate-400 transition-transform duration-150';
                 menu.innerHTML = '';
                 closePayerDropdown();
@@ -1893,9 +1792,9 @@
             btn.style.backgroundColor = selectedColor;
             btn.style.borderColor = selectedColor;
             btn.style.color = '#ffffff';
-            btn.className = 'w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 shadow-xs hover:opacity-95 active:scale-[0.99] transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
+            btn.className = 'w-full px-3 py-2.5 rounded-xl border text-sm font-bold flex items-center justify-between gap-2 shadow-2xs hover:opacity-95 active:scale-[0.99] transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
             label.innerHTML = `
-                <span class="w-2.5 h-2.5 rounded-full bg-white/90 shrink-0"></span>
+                <span class="w-2 h-2 rounded-full bg-white/90 shrink-0"></span>
                 <span class="truncate">${escapeHtml(selected.name)}</span>
             `;
             if (chevron) {
@@ -1936,7 +1835,7 @@
             if (!container) return;
 
             if (state.members.length === 0) {
-                container.innerHTML = '<span class="text-xs text-slate-400">メンバータブでメンバーを追加すると選択できます</span>';
+                container.innerHTML = '<span class="text-xs text-slate-400">メンバー未登録</span>';
                 return;
             }
 
@@ -1981,9 +1880,9 @@
 
             if (Number.isFinite(amount) && amount > 0 && validCount > 0) {
                 const perPerson = Math.ceil(amount / validCount);
-                previewEl.innerHTML = `1人あたり：<span class="text-indigo-700 font-extrabold">¥${perPerson.toLocaleString('ja-JP')}</span>（${validCount}人・1円単位切り上げ）`;
+                previewEl.textContent = `1人 ¥${perPerson.toLocaleString('ja-JP')}（${validCount}人）`;
             } else {
-                previewEl.textContent = '1人あたり：—（1円単位切り上げ）';
+                previewEl.textContent = '';
             }
         }
 
@@ -2001,8 +1900,8 @@
 
             if (state.expenses.length === 0) {
                 list.innerHTML = `
-                    <div class="bg-white rounded-2xl border border-dashed border-slate-200 py-10 px-4 text-center text-xs text-slate-400">
-                        まだ支払い記録がありません。<br>上のフォームから立て替えた支払いを追加してください。
+                    <div class="bg-white rounded-2xl border border-dashed border-slate-200 py-8 px-4 text-center text-xs text-slate-400">
+                        まだ記録がありません
                     </div>
                 `;
                 return;
@@ -2017,59 +1916,47 @@
             });
 
             list.innerHTML = sorted.map(ex => {
-                const payer = memberMap.get(ex.payerId) || { name: '不明', color: '#94a3b8' };
+                const payer = memberMap.get(ex.payerId) || { name: '?', color: '#94a3b8' };
                 const validTargets = (ex.participants || []).map(id => memberMap.get(id)).filter(Boolean);
                 const count = validTargets.length;
                 const perPerson = count > 0 ? Math.ceil((Number(ex.amount) || 0) / count) : 0;
                 const isPending = isCloudMode() && pendingExpenseIds.has(ex.id);
-
-                const targetPills = validTargets.map(m => `
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
-                        <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${escapeHtml(m.color || '#4f46e5')}"></span>
-                        ${escapeHtml(m.name)}
-                    </span>
-                `).join('');
+                const isAll = count > 0 && count === state.members.length;
+                const targetText = count === 0
+                    ? '対象なし'
+                    : (isAll ? `全員（${count}人）` : validTargets.map(m => m.name).join('・'));
 
                 return `
-                    <div class="bg-white rounded-2xl border ${isPending ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200'} p-3.5 sm:p-4 shadow-xs space-y-2.5">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0 space-y-1">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(formatDateShort(ex.date))}</span>
-                                    <h4 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(ex.title)}</h4>
-                                    ${isPending ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>シート保存中</span>' : ''}
-                                </div>
-                                <div class="flex items-center gap-1.5 text-xs text-slate-500">
-                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-[11px] font-bold"
-                                        style="background-color: ${escapeHtml(payer.color || '#4f46e5')}">
-                                        ${escapeHtml(payer.name)}
-                                    </span>
-                                    <span>が立替</span>
-                                </div>
+                    <div class="bg-white rounded-2xl border ${isPending ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200/80'} p-3.5 shadow-2xs flex items-center justify-between gap-2.5">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[11px] font-bold text-slate-400 shrink-0">${escapeHtml(formatDateShort(ex.date))}</span>
+                                <h4 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(ex.title)}</h4>
+                                ${isPending ? '<span class="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>保存中</span>' : ''}
                             </div>
-                            <div class="text-right shrink-0">
-                                <p class="font-extrabold text-base text-slate-900">¥${(Number(ex.amount) || 0).toLocaleString('ja-JP')}</p>
-                                <p class="text-[11px] font-bold text-indigo-600">1人 ¥${perPerson.toLocaleString('ja-JP')}</p>
+                            <div class="flex items-center gap-2 text-[11px] text-slate-500 min-w-0">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-white font-bold shrink-0"
+                                    style="background-color: ${escapeHtml(payer.color || '#4f46e5')}">
+                                    ${escapeHtml(payer.name)}
+                                </span>
+                                <span class="truncate ${count === 0 ? 'text-rose-500' : ''}">${escapeHtml(targetText)}</span>
                             </div>
                         </div>
-
-                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                            <div class="flex flex-wrap items-center gap-1 min-w-0">
-                                <span class="text-[10px] font-bold text-slate-400 mr-0.5">対象(${count}):</span>
-                                ${targetPills || '<span class="text-[11px] text-rose-500">対象なし</span>'}
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <div class="text-right mr-0.5">
+                                <p class="font-extrabold text-sm text-slate-900">¥${(Number(ex.amount) || 0).toLocaleString('ja-JP')}</p>
+                                <p class="text-[11px] font-bold text-indigo-600">¥${perPerson.toLocaleString('ja-JP')}/人</p>
                             </div>
-                            <div class="flex items-center gap-1 shrink-0">
-                                <button type="button" onclick="startEditExpense('${escapeHtml(ex.id)}')"
-                                    class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                                    title="編集">
-                                    <i data-lucide="edit-2" class="w-4 h-4"></i>
-                                </button>
-                                <button type="button" onclick="deleteExpense('${escapeHtml(ex.id)}')"
-                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                    title="削除">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                </button>
-                            </div>
+                            <button type="button" onclick="startEditExpense('${escapeHtml(ex.id)}')"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                                title="編集">
+                                <i data-lucide="edit-2" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="deleteExpense('${escapeHtml(ex.id)}')"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                title="削除">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
                         </div>
                     </div>
                 `;
@@ -2093,8 +1980,8 @@
                 state.members.some(m => m.id === id)
             ));
 
-            document.getElementById('expenseFormTitle').innerHTML = '<i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i> 支払い記録を編集';
-            document.getElementById('submitExpenseBtnText').textContent = '変更を保存';
+            document.getElementById('expenseFormTitle').textContent = '支払いを編集';
+            document.getElementById('submitExpenseBtnText').textContent = '保存する';
             document.getElementById('cancelEditBtn').classList.remove('hidden');
 
             hideFormErrors();
@@ -2241,30 +2128,27 @@
 
             document.getElementById('summaryTotalAmount').textContent = `¥${actualTotal.toLocaleString('ja-JP')}`;
             document.getElementById('summaryExpenseCount').textContent = `${state.expenses.length}件`;
-            document.getElementById('summarySurplusAmount').textContent = `+¥${roundingSurplus.toLocaleString('ja-JP')}`;
-
-            const surplusBox = document.getElementById('surplusNoticeBox');
-            if (surplusBox) {
-                surplusBox.classList.toggle('hidden', roundingSurplus <= 0);
-            }
+            document.getElementById('summarySurplusAmount').textContent = roundingSurplus > 0
+                ? `切上差額 +¥${roundingSurplus.toLocaleString('ja-JP')}`
+                : '1円切上';
 
             const transferList = document.getElementById('transferList');
             if (transfers.length === 0) {
                 transferList.innerHTML = `
-                    <div class="py-6 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
-                        ${state.expenses.length === 0 ? '支払い記録を追加すると精算プランが表示されます。' : '精算の必要はありません（全員の収支が一致しています）。'}
-                    </div>
+                    <p class="py-4 text-center text-xs text-slate-400">
+                        ${state.expenses.length === 0 ? '支払い記録がありません' : '精算はありません'}
+                    </p>
                 `;
             } else {
                 transferList.innerHTML = transfers.map(t => `
-                    <div class="flex items-center justify-between gap-2 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                    <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
                         <div class="flex items-center flex-wrap gap-2 min-w-0">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-white text-xs font-bold"
+                            <span class="px-2.5 py-1 rounded-full text-white text-xs font-bold"
                                 style="background-color: ${escapeHtml(t.fromColor)}">
                                 ${escapeHtml(t.fromName)}
                             </span>
                             <i data-lucide="arrow-right" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-white text-xs font-bold"
+                            <span class="px-2.5 py-1 rounded-full text-white text-xs font-bold"
                                 style="background-color: ${escapeHtml(t.toColor)}">
                                 ${escapeHtml(t.toName)}
                             </span>
@@ -2274,29 +2158,39 @@
                 `).join('');
             }
 
+            // 個人別の内訳セクション開閉状態の反映
+            const countEl = document.getElementById('breakdownMemberCount');
+            if (countEl) countEl.textContent = `${balances.length}人`;
+            const secBody = document.getElementById('breakdownSectionBody');
+            if (secBody) secBody.classList.toggle('hidden', !breakdownSectionOpen);
+            const secLabel = document.getElementById('breakdownToggleLabel');
+            if (secLabel) secLabel.textContent = breakdownSectionOpen ? '隠す' : '表示する';
+            const secIcon = document.getElementById('breakdownToggleIcon');
+            if (secIcon) secIcon.setAttribute('data-lucide', breakdownSectionOpen ? 'chevron-up' : 'chevron-down');
+
+            const allOpen = balances.length > 0 && balances.every(b => expandedMemberIds.has(b.id));
+            const toggleAllBtn = document.getElementById('toggleAllDetailsBtn');
+            if (toggleAllBtn) toggleAllBtn.textContent = allOpen ? 'すべて閉じる' : 'すべて開く';
+
             const breakdownList = document.getElementById('memberBreakdownList');
             if (balances.length === 0) {
-                breakdownList.innerHTML = `
-                    <div class="py-6 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
-                        メンバーが登録されていません。
-                    </div>
-                `;
+                breakdownList.innerHTML = '<p class="py-4 text-center text-xs text-slate-400">メンバー未登録</p>';
             } else {
                 breakdownList.innerHTML = balances.map(m => {
                     const isOpen = expandedMemberIds.has(m.id);
                     const netLabel = m.net > 0
-                        ? `<span class="text-emerald-700 font-bold">受取 +¥${m.net.toLocaleString('ja-JP')}</span>`
+                        ? `<span class="text-emerald-700 font-bold">+¥${m.net.toLocaleString('ja-JP')}</span>`
                         : (m.net < 0
-                            ? `<span class="text-rose-600 font-bold">支払 -¥${Math.abs(m.net).toLocaleString('ja-JP')}</span>`
-                            : '<span class="text-slate-400 font-bold">精算なし ±¥0</span>');
+                            ? `<span class="text-rose-600 font-bold">-¥${Math.abs(m.net).toLocaleString('ja-JP')}</span>`
+                            : '<span class="text-slate-400">±¥0</span>');
 
                     const itemsHtml = m.items.length === 0
-                        ? '<p class="text-xs text-slate-400 py-2 text-center">対象となっている支払いはありません</p>'
+                        ? '<p class="text-xs text-slate-400 py-2">内訳なし</p>'
                         : m.items.map(it => `
-                            <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-b-0 text-xs">
+                            <div class="flex items-center justify-between gap-2 py-2 text-xs">
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-1.5">
-                                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">${escapeHtml(formatDateShort(it.date))}</span>
+                                        <span class="text-[10px] font-bold text-slate-400 shrink-0">${escapeHtml(formatDateShort(it.date))}</span>
                                         <span class="font-bold text-slate-800 truncate">${escapeHtml(it.title)}</span>
                                     </div>
                                     <p class="text-[11px] text-slate-400 mt-0.5">
@@ -2308,9 +2202,9 @@
                         `).join('');
 
                     return `
-                        <div class="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                        <div class="rounded-xl border border-slate-200/80 overflow-hidden bg-white">
                             <button type="button" onclick="toggleMemberAccordion('${escapeHtml(m.id)}')"
-                                class="w-full p-3.5 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors text-left">
+                                class="w-full p-3 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors text-left">
                                 <div class="flex items-center gap-2.5 min-w-0">
                                     <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
                                         style="background-color: ${escapeHtml(m.color)}">
@@ -2318,21 +2212,17 @@
                                     </span>
                                     <div class="min-w-0">
                                         <p class="font-bold text-sm text-slate-900 truncate">${escapeHtml(m.name)}</p>
-                                        <p class="text-[11px] text-slate-500">立替 ¥${m.paid.toLocaleString('ja-JP')} ｜ ${netLabel}</p>
+                                        <p class="text-[11px] text-slate-500">立替 ¥${m.paid.toLocaleString('ja-JP')} ・ ${netLabel}</p>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
-                                    <div class="text-right">
-                                        <p class="text-[10px] font-bold text-slate-400">負担合計</p>
-                                        <p class="font-extrabold text-sm text-indigo-700">¥${m.owed.toLocaleString('ja-JP')}</p>
-                                    </div>
+                                    <span class="font-extrabold text-sm text-indigo-700">¥${m.owed.toLocaleString('ja-JP')}</span>
                                     <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
                                 </div>
                             </button>
                             ${isOpen ? `
-                                <div class="px-3.5 pb-3 pt-1 bg-slate-50/70 border-t border-slate-100">
-                                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">割った後の負担内訳（${m.items.length}件）</p>
-                                    <div>${itemsHtml}</div>
+                                <div class="px-3.5 pb-2.5 pt-1 bg-slate-50 border-t border-slate-100 divide-y divide-slate-200/60">
+                                    ${itemsHtml}
                                 </div>
                             ` : ''}
                         </div>
@@ -2342,11 +2232,25 @@
             refreshIcons();
         }
 
+        function toggleBreakdownSection() {
+            breakdownSectionOpen = !breakdownSectionOpen;
+            renderSettlement();
+        }
+
         function toggleMemberAccordion(memberId) {
             if (expandedMemberIds.has(memberId)) {
                 expandedMemberIds.delete(memberId);
             } else {
                 expandedMemberIds.add(memberId);
+            }
+            renderSettlement();
+        }
+
+        function toggleAllMemberAccordions() {
+            const allOpen = state.members.length > 0 && state.members.every(m => expandedMemberIds.has(m.id));
+            expandedMemberIds.clear();
+            if (!allOpen) {
+                state.members.forEach(m => expandedMemberIds.add(m.id));
             }
             renderSettlement();
         }
@@ -2368,32 +2272,22 @@
         // ==========================================
         function updateAdminUI() {
             const controlsWrap = document.getElementById('adminControlsWrap');
-            const noteBar = document.getElementById('adminNoteBar');
             const eventNameCard = document.getElementById('eventNameCard');
             const previewBanner = document.getElementById('previewModeBanner');
             const shareUrlBtnText = document.getElementById('copyCurrentShareUrlText');
-            const footerEl = document.getElementById('appFooterText');
-
-            if (footerEl) {
-                footerEl.textContent = isCloudMode()
-                    ? '即時反映＆スプレッドシート確実同期｜1円単位切り上げ固定'
-                    : 'データはブラウザ内に自動保存されます｜1円単位切り上げ固定';
-            }
 
             if (isSharedView || !isAdminMode) {
                 controlsWrap.classList.add('hidden');
-                noteBar.classList.add('hidden');
                 eventNameCard.classList.add('hidden');
                 if (shareUrlBtnText) {
-                    shareUrlBtnText.textContent = isCloudMode() ? 'このノートの共有URLコピー' : '最新状態の共有URLコピー';
+                    shareUrlBtnText.textContent = isCloudMode() ? '共有URLをコピー' : '最新状態の共有URLをコピー';
                 }
                 previewBanner.classList.toggle('hidden', !isPreviewingShared);
             } else {
                 controlsWrap.classList.remove('hidden');
-                noteBar.classList.remove('hidden');
                 eventNameCard.classList.remove('hidden');
                 previewBanner.classList.add('hidden');
-                if (shareUrlBtnText) shareUrlBtnText.textContent = 'このノートの共有URLコピー';
+                if (shareUrlBtnText) shareUrlBtnText.textContent = '共有URLをコピー';
             }
             updateHeaderTitle();
             refreshIcons();
@@ -2404,30 +2298,24 @@
             if (!card) return;
             if (isCloudMode()) {
                 const pendingText = syncQueue.length > 0
-                    ? `未送信キュー：${syncQueue.length}件（バックグラウンド送信中）`
-                    : '即時反映＋バックグラウンド確実同期が有効です';
+                    ? `未送信 ${syncQueue.length}件`
+                    : 'スプレッドシート連携中';
                 card.className = 'p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-900 text-xs flex items-center justify-between gap-2';
                 card.innerHTML = `
                     <div class="flex items-center gap-2 min-w-0">
                         <i data-lucide="cloud" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                        <div class="min-w-0">
-                            <p class="font-bold">スプレッドシート連携：オン（高速モード）</p>
-                            <p class="text-[11px] text-emerald-700 truncate">${escapeHtml(pendingText)}</p>
-                        </div>
+                        <span class="font-bold truncate">${escapeHtml(pendingText)}</span>
                     </div>
                     <button type="button" onclick="syncFromCloud(true)"
                         class="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold shrink-0">
-                        今すぐ同期
+                        同期
                     </button>
                 `;
             } else {
                 card.className = 'p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs flex items-center gap-2';
                 card.innerHTML = `
                     <i data-lucide="hard-drive" class="w-4 h-4 text-slate-400 shrink-0"></i>
-                    <div>
-                        <p class="font-bold">ブラウザ内保存モード（ローカル）</p>
-                        <p class="text-[11px] text-slate-500">コード先頭の GAS_API_URL を設定するとスプレッドシート同期に切り替わります</p>
-                    </div>
+                    <span class="font-bold">ローカル保存モード</span>
                 `;
             }
         }
@@ -2516,7 +2404,7 @@
             isPreviewingShared = true;
             state = sharedNoteState;
             expandedMemberIds.clear();
-
+            breakdownSectionOpen = false;
             const shortUrlLabel = isCloudMode() ? `?n=${targetNote.shareId}` : `?n=${targetNote.shareId}#s=...`;
             document.getElementById('previewUrlDisplay').textContent = shortUrlLabel;
             try {
@@ -2546,7 +2434,7 @@
             sharedNoteState = null;
             state = getActiveNote();
             expandedMemberIds.clear();
-
+            breakdownSectionOpen = false;
             syncBrowserUrlToAdmin();
 
             document.getElementById('eventNameInput').value = state.name || '';
@@ -2618,56 +2506,42 @@
             container.innerHTML = appData.notes.map(n => {
                 if (!n.shareId) n.shareId = generateShareId();
                 const isCurrent = n.id === appData.activeNoteId;
-                const total = (n.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
                 return `
-                    <div class="p-3 rounded-xl border space-y-2 ${isCurrent ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-200 bg-slate-50'}">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-1.5">
-                                    <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(n.name)}</p>
-                                    ${isCurrent ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-600 text-white shrink-0">選択中</span>' : ''}
-                                </div>
-                                <p class="text-[10px] text-slate-500 mt-0.5">${n.members.length}人・${n.expenses.length}件・計 ¥${total.toLocaleString('ja-JP')}</p>
-                            </div>
-                            <div class="flex items-center gap-1 shrink-0">
-                                ${!isCurrent ? `
-                                    <button type="button" onclick="switchNote('${escapeHtml(n.id)}'); renderAdminNoteList();"
-                                        class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-700">
-                                        開く
-                                    </button>
-                                ` : ''}
-                                <button type="button" onclick="renameNotePrompt('${escapeHtml(n.id)}')"
-                                    class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-white transition-colors"
-                                    title="名前を変更">
-                                    <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
-                                </button>
-                                <button type="button" onclick="tryDeleteNote('${escapeHtml(n.id)}')"
-                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white transition-colors"
-                                    title="削除">
-                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                                </button>
-                            </div>
+                    <div class="p-3 rounded-xl border ${isCurrent ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-200 bg-slate-50'} flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-900 truncate">
+                                ${escapeHtml(n.name)}
+                                ${isCurrent ? '<span class="text-[10px] text-indigo-600 ml-1">表示中</span>' : ''}
+                            </p>
+                            <p class="text-[10px] text-slate-500 mt-0.5">${n.members.length}人・${n.expenses.length}件・?n=${escapeHtml(n.shareId)}</p>
                         </div>
-                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-200/70">
-                            <span class="text-[10px] font-mono text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">?n=${escapeHtml(n.shareId)}</span>
-                            <div class="flex items-center gap-1">
-                                <button type="button" onclick="copyNoteShareUrl('${escapeHtml(n.id)}')"
-                                    class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex items-center gap-1 transition-colors">
-                                    <i data-lucide="link" class="w-3 h-3"></i>
-                                    共有URLコピー
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${!isCurrent ? `
+                                <button type="button" onclick="switchNote('${escapeHtml(n.id)}'); renderAdminNoteList();"
+                                    class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-bold text-slate-700">
+                                    開く
                                 </button>
-                                <button type="button" onclick="enterSharedPreview('${escapeHtml(n.id)}')"
-                                    class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
-                                    title="メンバー画面をプレビュー">
-                                    <i data-lucide="eye" class="w-3 h-3"></i>
-                                    確認
-                                </button>
-                                <button type="button" onclick="regenerateShareId('${escapeHtml(n.id)}')"
-                                    class="p-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 text-slate-400 hover:text-amber-600 transition-colors"
-                                    title="URL識別子を再発行">
-                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
-                                </button>
-                            </div>
+                            ` : ''}
+                            <button type="button" onclick="copyNoteShareUrl('${escapeHtml(n.id)}')"
+                                class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors"
+                                title="共有URLコピー">
+                                <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" onclick="enterSharedPreview('${escapeHtml(n.id)}')"
+                                class="p-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 transition-colors"
+                                title="メンバー視点で確認">
+                                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" onclick="regenerateShareId('${escapeHtml(n.id)}')"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-white transition-colors"
+                                title="共有URLを再発行">
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" onclick="tryDeleteNote('${escapeHtml(n.id)}')"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white transition-colors"
+                                title="削除">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
                         </div>
                     </div>
                 `;
@@ -2827,9 +2701,9 @@
         }
 
         // ==========================================
-        // LINEシェア機能
+        // LINEシェア機能（通常コピー ／ 全員分の個人別内訳つきまとめコピー）
         // ==========================================
-        function copyForLine() {
+        function copyForLine(includeBreakdowns = false) {
             const { actualTotal, roundingSurplus, balances, transfers } = calculateSettlement();
             const includeTotals = document.getElementById('includeMemberTotalsCheckbox').checked;
             const title = (state.name || '').trim() ? `【${state.name.trim()} 精算結果】` : '【立て替え精算結果】';
@@ -2850,7 +2724,22 @@
                 });
             }
 
-            if (includeTotals && balances.length > 0) {
+            if (includeBreakdowns && balances.length > 0) {
+                lines.push('');
+                lines.push('■ 個人別の負担内訳');
+                balances.forEach(m => {
+                    lines.push(`【${m.name}】負担 ¥${m.owed.toLocaleString('ja-JP')}（立替 ¥${m.paid.toLocaleString('ja-JP')}）`);
+                    if (m.items.length === 0) {
+                        lines.push('・内訳なし');
+                    } else {
+                        m.items.forEach(it => {
+                            lines.push(`・${formatDateShort(it.date)} ${it.title}：¥${it.share.toLocaleString('ja-JP')}（計 ¥${it.totalAmount.toLocaleString('ja-JP')} ÷ ${it.participantCount}人・立替: ${it.payerName}）`);
+                        });
+                    }
+                    lines.push('');
+                });
+                if (lines[lines.length - 1] === '') lines.pop();
+            } else if (includeTotals && balances.length > 0) {
                 lines.push('');
                 lines.push('■ 各自の負担合計');
                 balances.forEach(m => {
@@ -2865,12 +2754,15 @@
 
             if (isCloudMode() && state.shareId) {
                 lines.push('');
-                lines.push(`▼ 詳細・追記はこちら`);
+                lines.push('▼ 詳細・追記はこちら');
                 lines.push(buildShareUrl(state));
             }
 
             const text = lines.join('\n');
-            copyTextToClipboard(text, '精算テキストをコピーしました！');
+            copyTextToClipboard(
+                text,
+                includeBreakdowns ? '全員分の内訳つき精算結果をコピーしました！' : '精算結果をコピーしました！'
+            );
         }
 
         function copyTextToClipboard(text, successMsg = 'コピーしました！') {
@@ -2978,22 +2870,14 @@
                 switchNote(e.target.value);
             });
 
-            // クイック共有URLコピー・メンバー視点プレビュー・プレビュー終了
+            // クイック共有URLコピー・プレビュー終了・精算タブ共有URLコピー
             document.getElementById('quickShareUrlBtn').addEventListener('click', () => copyNoteShareUrl());
-            document.getElementById('quickPreviewSharedBtn').addEventListener('click', () => enterSharedPreview());
             document.getElementById('exitPreviewBtn').addEventListener('click', exitSharedPreview);
             document.getElementById('copyCurrentShareUrlBtn').addEventListener('click', () => copyNoteShareUrl());
-
-            // 新規ノート（クイック）
-            document.getElementById('quickNewNoteBtn').addEventListener('click', () => {
-                openAdminPanel();
-                document.getElementById('adminNewNoteName').focus();
-            });
 
             // 管理パネル開閉・管理者URLコピー＆再発行
             document.getElementById('openAdminPanelBtn').addEventListener('click', openAdminPanel);
             document.getElementById('closeAdminPanelBtn').addEventListener('click', closeAdminPanel);
-            document.getElementById('closeAdminPanelFooterBtn').addEventListener('click', closeAdminPanel);
             document.getElementById('copyAdminUrlBtn').addEventListener('click', copyAdminUrl);
             document.getElementById('regenerateAdminKeyBtn').addEventListener('click', regenerateAdminUrlKey);
 
@@ -3297,16 +3181,10 @@
                 showToast(editingId ? '支払い記録を更新しました' : '支払いを記録しました');
             });
 
-            // 精算タブ：アコーディオン一括開閉＆LINEコピー
-            document.getElementById('expandAllDetailsBtn').addEventListener('click', () => {
-                state.members.forEach(m => expandedMemberIds.add(m.id));
-                renderSettlement();
-            });
-            document.getElementById('collapseAllDetailsBtn').addEventListener('click', () => {
-                expandedMemberIds.clear();
-                renderSettlement();
-            });
-            document.getElementById('copyLineBtn').addEventListener('click', copyForLine);
+            // 精算タブ：アコーディオン一括開閉＆LINEコピー（通常／全員分内訳つき）
+            document.getElementById('toggleAllDetailsBtn').addEventListener('click', toggleAllMemberAccordions);
+            document.getElementById('copyLineBtn').addEventListener('click', () => copyForLine(false));
+            document.getElementById('copyLineWithBreakdownBtn').addEventListener('click', () => copyForLine(true));
 
             // 確認モーダル
             document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
